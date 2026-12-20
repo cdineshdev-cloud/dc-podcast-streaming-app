@@ -1,0 +1,10 @@
+# Pod B2 audio rollout
+
+The B2 bucket must be private. Only the signed-in admin can obtain an upload URL; public listening requires that the episode and its playlist are both published. Cloudinary covers and already-published Cloudinary audio keep their original URLs. Do not copy or remove older assets until a separate migration has been verified. No bucket, access keys, or provider changes are needed for Cloudinary thumbnails.
+
+1. Verify the account remains free/no payment method. Review Backblaze Caps & Alerts for this account before enabling ingestion. Do not use a master key; create a standard application key limited to the Pod bucket, with file read/write/delete permissions. Do not share the key in chat, a screenshot, GitHub or Drive.
+2. Configure bucket CORS by an administrative account action, not with the application key: allow only the real Pod origin to PUT, GET and HEAD; allow Content-Type and Range request headers; expose Content-Length, Content-Range, Accept-Ranges and ETag as applicable. Add an exact temporary preview origin only for testing, and remove it afterwards. Keep the bucket private.
+3. In Vercel, set sensitive Preview variables `B2_AUDIO_KEY_ID` and `B2_AUDIO_APPLICATION_KEY`; set `B2_AUDIO_BUCKET` and `B2_AUDIO_REGION`. Turn on `POD_AUDIO_PROVIDER=b2` in the isolated preview only. Run a real signed upload, metadata save, draft denial, published streaming and range/seek, offline download/replay, and deletion of a disposable media object. Use a separate test catalog, not the live catalog.
+4. Only after those checks succeed, set the equivalent production variables and release from GitHub. Verify existing Cloudinary episodes still play and covers still upload. Rolling back `POD_AUDIO_PROVIDER` routes only new uploads back to Cloudinary; retain B2 credentials for existing B2 episodes.
+
+The object key is unique per upload. If an upload succeeded but saving a catalog entry failed, inspect the Pod prefix before removing an unreferenced object; never bulk-delete the bucket.

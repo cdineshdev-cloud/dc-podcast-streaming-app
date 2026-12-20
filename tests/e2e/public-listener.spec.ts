@@ -1,20 +1,20 @@
 import { expect, test } from "@playwright/test";
 
-test("public listener can browse without login", async ({ page }) => {
+test("home shows the playlist grid without demo content or a listener login", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Ideas that stay with you." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ideas that stay with you." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(0);
-  await page.getByRole("button", { name: "Open Cyber Mastery" }).click();
-  await expect(page.getByRole("heading", { name: "Cyber Mastery" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Play A Packet's Journey/ })).toBeVisible();
 });
 
-test("search and player controls are keyboard accessible", async ({ page }) => {
+test("a listener can search published titles and recover from an empty result", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Search" }).click();
-  await page.getByRole("textbox", { name: "Search podcasts and episodes" }).fill("TCP");
-  await expect(page.getByText("Why TCP Needs a Handshake")).toBeVisible();
-  await page.getByRole("button", { name: /Play Why TCP Needs a Handshake/ }).click();
-  await expect(page.getByRole("region", { name: "Audio player" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Forward 10 seconds" })).toBeVisible();
+  const search = page.getByRole("button", { name: "Search", exact: true }).filter({ visible: true });
+  await search.click();
+  const input = page.getByRole("textbox", { name: "Search podcasts and episodes" });
+  await expect(input).toBeFocused();
+  await input.fill("pod-qa-no-such-title-2026");
+  await expect(page.getByRole("heading", { name: "No matching episodes" })).toBeVisible();
+  await input.clear();
+  await expect(page.getByRole("heading", { name: "Search everything" })).toBeVisible();
 });

@@ -11,10 +11,22 @@ type EntityItem = Playlist | Episode;
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
 
-async function cloudinaryUpload(file: File, kind: "audio" | "image", progress: (value: number) => void) {
-  const signatureResponse = await fetch("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name }) });
+async function mediaUpload(file: File, kind: "audio" | "image", progress: (value: number) => void): Promise<Record<string, unknown>> {
+  const signatureResponse = await fetch("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size } : {}) }) });
   const signature = await signatureResponse.json();
   if (!signatureResponse.ok) throw new Error(signature.error ?? "Could not authorize upload.");
+  if (signature.provider === "b2") {
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", signature.uploadUrl);
+      xhr.setRequestHeader("Content-Type", signature.contentType);
+      xhr.upload.onprogress = (event) => progress(event.lengthComputable ? Math.round((event.loaded / event.total) * 100) : 1);
+      xhr.onerror = () => reject(new Error("B2 upload failed. Check the connection and retry."));
+      xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("B2 did not accept the upload."));
+      xhr.send(file);
+    });
+    return { b2AudioKey: signature.key, secure_url: "/api/audio/pending", bytes: file.size, format: signature.extension, duration: await readAudioDuration(file) };
+  }
   const form = new FormData();
   for (const key of ["timestamp", "folder", "public_id", "overwrite", "unique_filename", "signature", "apiKey"] as const) form.append(key === "apiKey" ? "api_key" : key, String(signature[key]));
   form.append("file", file);
@@ -28,6 +40,26 @@ async function cloudinaryUpload(file: File, kind: "audio" | "image", progress: (
       if (xhr.status >= 200 && xhr.status < 300) resolve(payload); else reject(new Error(payload.error?.message ?? "Cloudinary upload failed."));
     };
     xhr.send(form);
+  });
+}
+
+function readAudioDuration(file: File): Promise<number> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const media = new Audio();
+    const timer = window.setTimeout(() => finish(0), 3500);
+    function finish(duration: number) {
+      window.clearTimeout(timer);
+      media.onloadedmetadata = null;
+      media.onerror = null;
+      media.removeAttribute("src");
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(duration) && duration > 0 ? duration : 0);
+    }
+    media.onloadedmetadata = () => finish(media.duration);
+    media.onerror = () => finish(0);
+    media.preload = "metadata";
+    media.src = url;
   });
 }
 
@@ -81,7 +113,7 @@ export function AdminDashboard({ email }: { email: string }) {
       const common = { title, description: String(form.get("description") || "").trim() || title, order: editing?.order ?? nextOrder, status: (form.get("status") || "draft") as PublicationStatus };
       let coverUrl = editing?.coverUrl || "";
       const cover = form.get("coverFile");
-      if (cover instanceof File && cover.size) coverUrl = String((await cloudinaryUpload(cover, "image", setUploadProgress)).secure_url || "");
+      if (cover instanceof File && cover.size) coverUrl = String((await mediaUpload(cover, "image", setUploadProgress)).secure_url || "");
       let payload: Record<string, unknown>;
       if (entity === "playlist") {
         const previous = editing as Playlist | null;
@@ -89,16 +121,18 @@ export function AdminDashboard({ email }: { email: string }) {
       } else {
         let audioUrl = priorEpisode?.audioUrl || "";
         let publicId = priorEpisode?.cloudinaryPublicId || "";
+        let b2AudioKey = priorEpisode?.b2AudioKey;
         let duration = priorEpisode?.duration || 0;
         let fileSize = priorEpisode?.fileSize || 0;
         let format = priorEpisode?.format || "mp3";
         const audio = form.get("audioFile");
         if (audio instanceof File && audio.size) {
-          const upload = await cloudinaryUpload(audio, "audio", setUploadProgress);
+          const upload = await mediaUpload(audio, "audio", setUploadProgress);
+          b2AudioKey = typeof upload.b2AudioKey === "string" ? upload.b2AudioKey : undefined;
           audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
         }
         if (!audioUrl) throw new Error("Choose an audio file.");
-        payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
+        payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, ...(b2AudioKey ? { b2AudioKey } : {}), cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
       }
       await saveContent({ action: editing ? "update" : "create", entity, id: editing?.id, data: payload });
       setMessage(editing ? "Changes saved." : "Content created."); setEditing(null); formElement.reset();

@@ -19,17 +19,21 @@
     "deploy:workers": "opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.984.0",
+    "@aws-sdk/s3-request-presigner": "3.984.0",
+    "@opennextjs/cloudflare": "1.21.2",
     "cloudinary": "^2.12.0",
     "clsx": "^2.1.1",
     "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
+    "geist": "1.10.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "^4.6.7",
-    "@opennextjs/cloudflare": "1.21.2"
+    "server-only": "0.0.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

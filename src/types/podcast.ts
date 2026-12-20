@@ -42,6 +42,7 @@ export interface Episode {
   description: string;
   audioUrl: string;
   cloudinaryPublicId?: string;
+  b2AudioKey?: string;
   coverUrl?: string;
   duration: number;
   fileSize?: number;

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { movePlaylistItem } from "@/lib/playlist-order";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { b2AudioPath } from "@/lib/b2-audio-format";
+import { checkB2Audio, removeB2Audio } from "@/lib/b2-audio";
 import { getCloudinary } from "@/lib/cloudinary";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 import { contentRequestSchema, entitySchemas, type EntityType } from "@/lib/schemas";
@@ -48,20 +50,34 @@ export async function POST(request: Request) {
       }
       if (parsed.entity === "episode") {
         const snapshot = await collection.doc(id).get();
-        const publicId = snapshot.data()?.cloudinaryPublicId as string | undefined;
-        if (publicId?.startsWith("dc-podcast-studio/")) await getCloudinary().uploader.destroy(publicId, { resource_type: "video", invalidate: true });
+        const old = snapshot.data();
+        const publicId = old?.cloudinaryPublicId as string | undefined;
+        if (typeof old?.b2AudioKey === "string") await removeB2Audio(old.b2AudioKey);
+        else if (publicId?.startsWith("dc-podcast-studio/")) await getCloudinary().uploader.destroy(publicId, { resource_type: "video", invalidate: true });
       }
       await collection.doc(id).delete();
     } else {
       const validated = entitySchemas[parsed.entity].parse(parsed.data ?? {});
-      const payload = { ...validated, updatedAt: FieldValue.serverTimestamp(), ...(parsed.action === "create" ? { createdAt: FieldValue.serverTimestamp() } : {}) };
-      if (parsed.action === "create") {
-        const ref = await collection.add(payload);
-        resultId = ref.id;
-      } else {
-        if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
-        await collection.doc(id).update(payload);
+      if (parsed.action === "update" && !id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
+      const ref = id && parsed.action === "update" ? collection.doc(id) : collection.doc();
+      const changes: Record<string, unknown> = { ...validated };
+      if (parsed.entity === "episode") {
+        const prior = parsed.action === "update" ? (await ref.get()).data() : undefined;
+        if ("b2AudioKey" in validated && validated.b2AudioKey) {
+          const key = validated.b2AudioKey;
+          if (prior?.b2AudioKey !== key) {
+            const stored = await checkB2Audio(key);
+            changes.fileSize = stored.size;
+            changes.format = stored.extension;
+          }
+          changes.audioUrl = b2AudioPath(ref.id, key);
+          changes.cloudinaryPublicId = "";
+        } else if (prior?.b2AudioKey) changes.b2AudioKey = FieldValue.delete();
       }
+      const payload = { ...changes, updatedAt: FieldValue.serverTimestamp(), ...(parsed.action === "create" ? { createdAt: FieldValue.serverTimestamp() } : {}) };
+      if (parsed.action === "create") await ref.create(payload);
+      else await ref.update(payload);
+      resultId = ref.id;
     }
 
     await firestore.collection("adminAuditLogs").add({ actorUid: admin.uid, actorEmail: admin.email, action: parsed.action, entity: parsed.entity, entityId: resultId, timestamp: FieldValue.serverTimestamp() });
