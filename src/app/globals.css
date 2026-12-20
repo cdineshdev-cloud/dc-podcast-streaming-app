@@ -244,6 +244,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
 .security-note span { display: grid; gap: 5px; }
 .security-note small { color: var(--muted); line-height: 1.4; }
 .admin-error { margin-top: 14px; padding: 12px 14px; border: 1px solid rgba(251,113,133,.4); border-radius: 12px; background: rgba(251,113,133,.1); color: var(--danger); line-height: 1.5; }
+.admin-notice { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); color: var(--muted); line-height: 1.5; }
 
 .admin-shell { min-height: 100dvh; padding-left: 270px; background: var(--bg); }
 .admin-sidebar { position: fixed; inset: 0 auto 0 0; width: 270px; padding: 24px 18px; border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; }
@@ -317,3 +318,41 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
   .admin-list article > em, .admin-list article > button:nth-of-type(1) { grid-row: 2; }
   .admin-list article > div { grid-column: 1 / -1; }
 }
+
+/* Keep home playlists visible as a grid, not a swipe-only carousel. */
+.home-playlists-title {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -.035em;
+}
+.card-grid.home-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  overflow: visible;
+  padding: 0;
+}
+.home-card-grid .catalog-card-copy strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 740px) {
+  .card-grid.home-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .home-card-grid .catalog-card {
+    padding: 9px;
+    border-radius: 16px;
+  }
+  .home-card-grid .catalog-card-copy {
+    padding: 10px 2px 2px;
+  }
+  .home-card-grid .catalog-card-copy strong { font-size: 15px; }
+}
+
+
+.admin-list-filter { display: flex; gap: 10px; align-items: center; margin: 14px 0; color: var(--muted); }
+.admin-list-filter select { min-width: 0; max-width: 100%; padding: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; }
+.admin-list .episode-order-actions { display: flex; gap: 6px; margin-top: 5px; }
+.episode-order-actions button { width: 44px; min-height: 44px; display: grid; place-items: center; }
+.episode-order-actions button:disabled { opacity: .4; cursor: not-allowed; }

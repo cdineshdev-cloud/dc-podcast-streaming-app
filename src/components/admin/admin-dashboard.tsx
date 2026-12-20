@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, BarChart3, CloudUpload, Edit3, FileAudio, FolderTree, Headphones, LayoutDashboard, Loader2, LogOut, Plus, Save, Trash2 } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, Trash2 } from "lucide-react";
+import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
-type Entity = "category" | "podcast" | "playlist" | "episode";
-type EntityItem = (Category | Podcast | Playlist | Episode) & { id: string };
+type Entity = "playlist" | "episode";
+type EntityItem = Playlist | Episode;
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
 
@@ -36,7 +37,9 @@ function cleanItem(item: EntityItem) {
 
 export function AdminDashboard({ email }: { email: string }) {
   const [data, setData] = useState<AdminData>(emptyData);
-  const [entity, setEntity] = useState<Entity>("episode");
+  const [entity, setEntity] = useState<Entity>("playlist");
+  const [listPlaylistId, setListPlaylistId] = useState("");
+  const [reordering, setReordering] = useState(false);
   const [editing, setEditing] = useState<EntityItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -55,15 +58,6 @@ export function AdminDashboard({ email }: { email: string }) {
     return () => controller.abort();
   }, []);
 
-  const stats = useMemo(() => ({
-    podcasts: data.podcast.length,
-    playlists: data.playlist.length,
-    episodes: data.episode.length,
-    published: data.episode.filter((item) => item.status === "published").length,
-    drafts: data.episode.filter((item) => item.status === "draft").length,
-    duration: Math.round(data.episode.reduce((sum, item) => sum + (item.duration || 0), 0) / 60),
-  }), [data]);
-
   async function saveContent(payload: { action: "create" | "update" | "delete"; entity: Entity; id?: string; data?: Record<string, unknown> }) {
     const response = await fetch("/api/admin/content", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     const result = await response.json();
@@ -73,41 +67,47 @@ export function AdminDashboard({ email }: { email: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setBusy(true); setMessage(""); setUploadProgress(0);
     try {
-      const form = new FormData(event.currentTarget);
-      const status = (form.get("status") || "draft") as PublicationStatus;
-      const common = { title: String(form.get("title") || ""), description: String(form.get("description") || ""), order: Number(form.get("order") || 0), status };
+      const form = new FormData(formElement);
+      const title = String(form.get("title") || "").trim();
+      if (!title) throw new Error("Enter a title.");
+      const selectedPlaylist = data.playlist.find((playlist) => playlist.id === String(form.get("playlistId") || ""));
+      if (entity === "episode" && !selectedPlaylist) throw new Error("Create or select a playlist first.");
+      const priorEpisode = entity === "episode" ? editing as Episode | null : null;
+      const siblingEpisodes = data.episode.filter((item) => item.playlistId === selectedPlaylist?.id);
+      const nextOrder = Math.max(0, ...(entity === "episode" ? siblingEpisodes : data.playlist).map((item) => item.order)) + 1;
+      const common = { title, description: String(form.get("description") || "").trim() || title, order: editing?.order ?? nextOrder, status: (form.get("status") || "draft") as PublicationStatus };
+      let coverUrl = editing?.coverUrl || "";
+      const cover = form.get("coverFile");
+      if (cover instanceof File && cover.size) coverUrl = String((await cloudinaryUpload(cover, "image", setUploadProgress)).secure_url || "");
       let payload: Record<string, unknown>;
-      if (entity === "category") payload = { name: common.title, description: common.description, order: common.order, status };
-      else {
-        let coverUrl = String(form.get("coverUrl") || "");
-        const cover = form.get("coverFile");
-        if (cover instanceof File && cover.size) coverUrl = String((await cloudinaryUpload(cover, "image", setUploadProgress)).secure_url || "");
-        if (entity === "podcast") payload = { ...common, categoryId: String(form.get("categoryId")), coverUrl, accent: String(form.get("accent") || "linear-gradient(135deg,#22c55e,#064e3b)"), playlistCount: Number(form.get("playlistCount") || 0), episodeCount: Number(form.get("episodeCount") || 0) };
-        else if (entity === "playlist") payload = { ...common, podcastId: String(form.get("podcastId")), coverUrl, accent: String(form.get("accent") || "linear-gradient(135deg,#06b6d4,#164e63)"), episodeCount: Number(form.get("episodeCount") || 0) };
-        else {
-          let audioUrl = String(form.get("audioUrl") || "");
-          let publicId = String(form.get("cloudinaryPublicId") || "");
-          let duration = Number(form.get("duration") || 0);
-          let fileSize = Number(form.get("fileSize") || 0);
-          let format = String(form.get("format") || "mp3");
-          const audio = form.get("audioFile");
-          if (audio instanceof File && audio.size) {
-            const upload = await cloudinaryUpload(audio, "audio", setUploadProgress);
-            audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
-          }
-          payload = { ...common, podcastId: String(form.get("podcastId")), playlistId: String(form.get("playlistId")), coverUrl, audioUrl, cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: Number(form.get("episodeNumber") || 1), publishedAt: String(form.get("publishedAt") || new Date().toISOString()) };
+      if (entity === "playlist") {
+        const previous = editing as Playlist | null;
+        payload = { ...common, playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
+      } else {
+        let audioUrl = priorEpisode?.audioUrl || "";
+        let publicId = priorEpisode?.cloudinaryPublicId || "";
+        let duration = priorEpisode?.duration || 0;
+        let fileSize = priorEpisode?.fileSize || 0;
+        let format = priorEpisode?.format || "mp3";
+        const audio = form.get("audioFile");
+        if (audio instanceof File && audio.size) {
+          const upload = await cloudinaryUpload(audio, "audio", setUploadProgress);
+          audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
         }
+        if (!audioUrl) throw new Error("Choose an audio file.");
+        payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
       }
       await saveContent({ action: editing ? "update" : "create", entity, id: editing?.id, data: payload });
-      setMessage(editing ? "Changes saved." : "Content created."); setEditing(null); event.currentTarget.reset();
+      setMessage(editing ? "Changes saved." : "Content created."); setEditing(null); formElement.reset();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Save failed."); }
     finally { setBusy(false); setUploadProgress(0); }
   }
 
   async function remove(item: EntityItem) {
-    if (!window.confirm(`Delete ${"title" in item ? item.title : item.name}? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${item.title}? This cannot be undone.`)) return;
     try { await saveContent({ action: "delete", entity, id: item.id }); setMessage("Deleted."); } catch (error) { setMessage(error instanceof Error ? error.message : "Delete failed."); }
   }
 
@@ -117,24 +117,45 @@ export function AdminDashboard({ email }: { email: string }) {
 
   async function logout() { await fetch("/api/auth/session", { method: "DELETE" }); window.location.reload(); }
 
-  const items = data[entity];
+  async function reorder(id: string, direction: "up" | "down") {
+    if (reordering || !activePlaylistId) return;
+    setReordering(true); setMessage("");
+    try {
+      const response = await fetch("/api/admin/content", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ episodeId: id, playlistId: activePlaylistId, direction }) });
+      if (!response.ok) throw new Error("Couldn't change the order. Refresh and try again.");
+      await load();
+      setMessage("Song order saved.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Couldn't change the order.");
+    } finally {
+      setReordering(false);
+    }
+  }
+
+  const activePlaylistId = data.playlist.some((item) => item.id === listPlaylistId) ? listPlaylistId : data.playlist[0]?.id ?? "";
+  const items = entity === "playlist" ? data.playlist : sortPlaylistItems(data.episode.filter((item) => item.playlistId === activePlaylistId));
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar"><Link className="brand" href="/"><span><Headphones /></span><strong>DC Podcasts</strong></Link><nav><a href="#overview"><LayoutDashboard /> Overview</a><a href="#editor"><Plus /> Create content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
+      <aside className="admin-sidebar"><Link className="brand" href="/"><span><Headphones /></span><strong>DC Podcasts</strong></Link><nav><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
       <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Podcast Admin</h1></div><Link href="/"><ArrowLeft /> Listener app</Link></header>
-        <section id="overview" className="admin-section"><div className="admin-section-title"><BarChart3 /><div><h2>Overview</h2><p>Live content and upload health.</p></div></div><div className="stat-grid"><article><span>Podcasts</span><strong>{stats.podcasts}</strong></article><article><span>Playlists</span><strong>{stats.playlists}</strong></article><article><span>Episodes</span><strong>{stats.episodes}</strong></article><article><span>Published</span><strong>{stats.published}</strong></article><article><span>Drafts</span><strong>{stats.drafts}</strong></article><article><span>Total minutes</span><strong>{stats.duration}</strong></article></div></section>
-        <section id="editor" className="admin-section"><div className="admin-section-title"><CloudUpload /><div><h2>{editing ? "Edit" : "Create"} content</h2><p>Audio and cover files upload directly to Cloudinary with a short-lived server signature.</p></div></div><div className="entity-tabs">{(["category","podcast","playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} onClick={() => { setEntity(value); setEditing(null); }}>{value}</button>)}</div><form className="admin-form" onSubmit={(event) => void submit(event)} key={`${entity}-${editing?.id ?? "new"}`}>
-          {entity === "category" ? null : entity === "podcast" ? <label>Category<select name="categoryId" defaultValue={(editing as Podcast | null)?.categoryId} required>{data.category.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label> : <label>Podcast<select name="podcastId" defaultValue={(editing as Playlist | Episode | null)?.podcastId} required>{data.podcast.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
-          {entity === "episode" ? <label>Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId} required>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
-          <label>{entity === "category" ? "Name" : "Title"}<input name="title" defaultValue={editing ? ("title" in editing ? editing.title : editing.name) : ""} maxLength={180} required /></label>
-          <label className="wide">Description<textarea name="description" defaultValue={editing?.description} maxLength={500} required /></label>
-          {entity !== "category" ? <><label>Cover URL<input name="coverUrl" type="url" defaultValue={(editing as Podcast | Playlist | Episode | null)?.coverUrl} /></label><label>Or upload cover<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></> : null}
-          {entity === "podcast" || entity === "playlist" ? <label>Card gradient<input name="accent" defaultValue={(editing as Podcast | Playlist | null)?.accent} /></label> : null}
-          {entity === "episode" ? <><label className="wide"><FileAudio /> Audio file<input name="audioFile" type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg" required={!editing} /></label><input name="audioUrl" type="hidden" defaultValue={(editing as Episode | null)?.audioUrl} /><input name="cloudinaryPublicId" type="hidden" defaultValue={(editing as Episode | null)?.cloudinaryPublicId} /><input name="duration" type="hidden" defaultValue={(editing as Episode | null)?.duration} /><input name="fileSize" type="hidden" defaultValue={(editing as Episode | null)?.fileSize} /><input name="format" type="hidden" defaultValue={(editing as Episode | null)?.format} /><label>Episode number<input name="episodeNumber" type="number" min="1" defaultValue={(editing as Episode | null)?.episodeNumber ?? 1} required /></label><label>Publish date<input name="publishedAt" type="datetime-local" defaultValue={(editing as Episode | null)?.publishedAt?.slice(0,16) ?? new Date().toISOString().slice(0,16)} required /></label></> : null}
-          <label>Order<input name="order" type="number" min="0" defaultValue={editing?.order ?? items.length + 1} required /></label><label>Status<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
+        <section id="editor" className="admin-section">
+          <div className="admin-section-title"><Plus /><div><h2>{editing ? `Edit ${entity}` : `Add ${entity}`}</h2></div></div>
+          <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (
+            <button type="button" key={value} className={entity === value ? "active" : ""} onClick={() => { setEntity(value); setEditing(null); setMessage(""); }}>{value === "playlist" ? "Playlists" : "Episodes"}</button>
+          ))}</div>
+          <form className="admin-form" onSubmit={(event) => void submit(event)} key={`${entity}-${editing?.id ?? "new"}`}>
+          {entity === "episode" ? <label className="wide">Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId ?? (entity === "episode" ? activePlaylistId : "")} required><option value="" disabled>Select a playlist</option>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
+          <label className="wide">Title<input name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
+          {entity === "episode" ? <label className="wide"><FileAudio /> Audio file<input name="audioFile" type="file" accept="audio/*" required={!editing} /></label> : null}
+          {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
+          <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
+          <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>
           {uploadProgress ? <div className="upload-meter wide"><span style={{ width: `${uploadProgress}%` }} /><strong>{uploadProgress}% uploaded</strong></div> : null}<div className="form-actions wide"><button className="admin-primary" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Save />} {busy ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => setEditing(null)}>Cancel</button> : null}</div>{message ? <p className="form-message wide" role="status">{message}</p> : null}
         </form></section>
-        <section id="library" className="admin-section"><div className="admin-section-title"><FolderTree /><div><h2>Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["category","podcast","playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} onClick={() => setEntity(value)}>{value} ({data[value].length})</button>)}</div><div className="admin-list">{items.map((item) => <article key={item.id}><div><strong>{"title" in item ? item.title : item.name}</strong><span>{item.description}</span></div><em className={item.status}>{item.status}</em><button onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button onClick={() => { setEditing(item); document.getElementById("editor")?.scrollIntoView(); }} aria-label="Edit"><Edit3 /></button><button className="danger" onClick={() => void remove(item)} aria-label="Delete"><Trash2 /></button></article>)}</div></section>
+        <section id="library" className="admin-section"><div className="admin-section-title"><FolderTree /><div><h2>Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} onClick={() => { setEntity(value); setEditing(null); }}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={reordering} onChange={(e) => setListPlaylistId(e.target.value)}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}<div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{entity === "episode" ? <div className="episode-order-actions">
+          <button type="button" aria-label={`Move ${item.title} up`} disabled={reordering || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
+          <button type="button" aria-label={`Move ${item.title} down`} disabled={reordering || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
+        </div> : null}</div><em className={item.status}>{item.status}</em><button onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button onClick={() => { setEditing(item); document.getElementById("editor")?.scrollIntoView(); }} aria-label="Edit"><Edit3 /></button><button className="danger" onClick={() => void remove(item)} aria-label="Delete"><Trash2 /></button></article>)}</div></section>
       </main>
     </div>
   );

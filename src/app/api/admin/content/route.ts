@@ -1,4 +1,6 @@
 import { FieldValue } from "firebase-admin/firestore";
+import { z } from "zod";
+import { movePlaylistItem } from "@/lib/playlist-order";
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getCloudinary } from "@/lib/cloudinary";
@@ -67,5 +69,38 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid request." }, { status: 400 });
+  }
+}
+
+
+const reorderSchema = z.object({
+  playlistId: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
+  episodeId: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
+  direction: z.enum(["up", "down"]),
+});
+
+export async function PATCH(request: Request) {
+  try {
+    await requireAdmin();
+    const body = reorderSchema.safeParse(await request.json().catch(() => null));
+    if (!body.success) return NextResponse.json({ error: "Invalid order request." }, { status: 400 });
+    const { playlistId, episodeId, direction } = body.data;
+    const firestore = getFirebaseAdmin().firestore;
+    const episodes = firestore.collection("episodes");
+    const outcome = await firestore.runTransaction(async (transaction) => {
+      // One playlist only, with all order changes committed together.
+      const snapshot = await transaction.get(episodes.where("playlistId", "==", playlistId).limit(451));
+      if (snapshot.size > 450) return "limit";
+      if (!snapshot.docs.some((doc) => doc.id === episodeId)) return "missing";
+      const changes = movePlaylistItem(snapshot.docs.map((doc) => ({ id: doc.id, order: Number(doc.get("order")) || 0 })), episodeId, direction);
+      for (const change of changes) transaction.update(episodes.doc(change.id), { order: change.order, updatedAt: FieldValue.serverTimestamp() });
+      return "ok";
+    });
+    if (outcome === "missing") return NextResponse.json({ error: "The episode is not in this playlist." }, { status: 404 });
+    if (outcome === "limit") return NextResponse.json({ error: "This playlist is too large to reorder." }, { status: 409 });
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    const unauthorized = error instanceof Error && error.message === "UNAUTHORIZED";
+    return NextResponse.json({ error: unauthorized ? "Unauthorized" : "Couldn't save the playlist order." }, { status: unauthorized ? 401 : 503 });
   }
 }

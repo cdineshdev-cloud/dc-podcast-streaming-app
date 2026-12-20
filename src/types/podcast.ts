@@ -27,6 +27,7 @@ export interface Playlist {
   title: string;
   description: string;
   coverUrl?: string;
+  playlistDate?: string;
   accent: string;
   episodeCount: number;
   order: number;

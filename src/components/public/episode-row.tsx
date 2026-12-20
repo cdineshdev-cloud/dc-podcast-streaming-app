@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Pause, Play, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatTime } from "@/lib/format";
 import { usePlayer } from "@/components/player/player-provider";
 import type { Episode } from "@/types/podcast";
 
@@ -24,7 +24,7 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
           <h3>{episode.title}</h3>
         </div>
         <p>{episode.description}</p>
-        <div className="episode-meta"><span>{formatDate(episode.publishedAt)}</span><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
+        <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
         {percent > 0 && percent < 95 ? <div className="resume-bar" aria-label={`${Math.round(percent)} percent listened`}><span style={{ width: `${percent}%` }} /></div> : null}
       </div>
       <div className="episode-actions">

@@ -10,6 +10,8 @@ import { MiniPlayer } from "@/components/player/mini-player";
 import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
 import { useTheme } from "@/components/providers/theme-provider";
+import { formatPlaylistDate } from "@/lib/format";
+import { sortPlaylistItems } from "@/lib/playlist-order";
 import { useCatalog } from "@/lib/use-catalog";
 import type { Episode, PublicView } from "@/types/podcast";
 
@@ -29,7 +31,7 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 export function PodcastApp() {
-  const { catalog, source, loading } = useCatalog();
+  const { catalog, loading, error } = useCatalog();
   const player = usePlayer();
   const { theme, toggle } = useTheme();
   const [view, setView] = useState<PublicView>({ type: "home" });
@@ -40,7 +42,6 @@ export function PodcastApp() {
     return state && state.progress > 0 && !state.completed;
   }).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")), [catalog.episodes, player.states]);
 
-  const recentEpisodes = useMemo(() => [...catalog.episodes].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 6), [catalog.episodes]);
   const likedEpisodes = useMemo(() => catalog.episodes.filter((episode) => player.states[episode.id]?.reaction === "like"), [catalog.episodes, player.states]);
   const downloadedEpisodes = useMemo(() => {
     const byId = new Map(catalog.episodes.map((episode) => [episode.id, episode]));
@@ -77,14 +78,18 @@ export function PodcastApp() {
   }
 
   function renderHome() {
-    return <>
-      <section className="hero-panel"><div><span className="eyebrow">Listen. Learn. Build.</span><h1>Ideas that stay with you.</h1><p>Cybersecurity, finance and thinking podcasts in clear Tamil + English. No listener login.</p><button onClick={() => recentEpisodes[0] && void player.playEpisode(recentEpisodes[0], recentEpisodes)}><Headphones /> Start listening</button></div><div className="hero-orbit" aria-hidden="true"><span /><span /><span /></div></section>
-      {continueListening.length ? <Section title="Continue Listening" description="Pick up exactly where you stopped.">{episodeList(continueListening)}</Section> : null}
-      <Section title="Podcast Categories" description="Choose a path, then explore its playlists."><div className="category-strip">{catalog.categories.map((category) => <button key={category.id} onClick={() => { const podcast = catalog.podcasts.find((item) => item.categoryId === category.id); if (podcast) setView({ type: "podcast", podcastId: podcast.id }); }}><strong>{category.name}</strong><span>{category.description}</span></button>)}</div></Section>
-      <Section title="Featured Podcasts"><div className="card-grid">{catalog.podcasts.map((podcast) => <CatalogCard key={podcast.id} {...podcast} meta={`${podcast.playlistCount} playlists · ${podcast.episodeCount} episodes`} onOpen={() => setView({ type: "podcast", podcastId: podcast.id })} />)}</div></Section>
-      <Section title="Recently Added">{episodeList(recentEpisodes)}</Section>
-      {recentlyPlayed.length ? <Section title="Recently Played">{episodeList(recentlyPlayed)}</Section> : null}
-    </>;
+    return <section className="content-section" aria-labelledby="home-playlists">
+      <div className="section-heading"><div>
+        <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
+        {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
+      </div></div>
+      {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
+        <button className="catalog-card" key={playlist.id} onClick={() => setView({ type: "playlist", playlistId: playlist.id })} aria-label={`Open ${playlist.title}`}>
+          <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} />
+          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}</span>
+        </button>
+      ))}</div> : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
+    </section>;
   }
 
   function renderSearch() {
@@ -111,15 +116,18 @@ export function PodcastApp() {
   function renderPlaylist(playlistId: string) {
     const playlist = catalog.playlists.find((item) => item.id === playlistId);
     if (!playlist) return <EmptyState title="Playlist unavailable" text="This playlist may be unpublished." />;
-    const episodes = catalog.episodes.filter((item) => item.playlistId === playlist.id).sort((a, b) => a.order - b.order);
-    return <><section className="collection-hero"><CoverArt {...playlist} size="hero" /><div><span className="eyebrow">Playlist</span><h1>{playlist.title}</h1><p>{playlist.description}</p><strong>{episodes.length} episodes</strong><button onClick={() => episodes[0] && void player.playEpisode(episodes[0], episodes)}><Headphones /> Play from start</button></div></section><Section title="Episodes">{episodeList(episodes)}</Section></>;
+    const episodes = sortPlaylistItems(catalog.episodes.filter((item) => item.playlistId === playlist.id));
+    return <section className="content-section" aria-labelledby="playlist-title">
+      <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
+      {episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}
+    </section>;
   }
 
   const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
     <div className="app-shell">
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>DC Podcasts</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={view.type === type ? "active" : ""} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><button onClick={toggle}>{theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light theme" : "Dark theme"}</button><Link href="/admin"><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : source === "firestore" ? "Live catalog" : "Demo catalog"}</small></div></aside>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>DC Podcasts</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={view.type === type ? "active" : ""} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><button onClick={toggle}>{theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light theme" : "Dark theme"}</button><Link href="/admin"><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
       <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> DC Podcasts</button><div className="topbar-actions"><button onClick={toggle} aria-label="Toggle theme">{theme === "dark" ? <Sun /> : <Moon />}</button><span className="listener-badge">Listener mode · no login</span></div></header><div className="content-wrap">{content}</div></main>
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={view.type === type ? "active" : ""} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
