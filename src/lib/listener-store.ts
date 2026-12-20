@@ -31,28 +31,36 @@ export async function getEpisodeStates(): Promise<ListenerEpisodeState[]> {
   return (await db()).getAll("episodeState");
 }
 
-export async function saveProgress(episodeId: string, progress: number, duration: number) {
-  const database = await db();
-  const previous = (await database.get("episodeState", episodeId)) as ListenerEpisodeState | undefined;
-  await database.put("episodeState", {
+export async function getEpisodeState(episodeId: string): Promise<ListenerEpisodeState | undefined> {
+  return (await db()).get("episodeState", episodeId);
+}
+
+export async function saveProgress(episodeId: string, progress: number, duration: number, ended = false) {
+  const tx = (await db()).transaction("episodeState", "readwrite");
+  const previous = await tx.store.get(episodeId) as ListenerEpisodeState | undefined;
+  const completed = ended || (duration > 0 && progress >= duration);
+  await tx.store.put({
     episodeId,
     progress,
-    completed: duration > 0 && progress / duration >= 0.95,
+    completed,
     reaction: previous?.reaction ?? null,
     lastPlayedAt: new Date().toISOString(),
   } satisfies ListenerEpisodeState);
+  await tx.done;
+  return completed;
 }
 
 export async function setReaction(episodeId: string, reaction: Reaction) {
-  const database = await db();
-  const previous = (await database.get("episodeState", episodeId)) as ListenerEpisodeState | undefined;
-  await database.put("episodeState", {
+  const tx = (await db()).transaction("episodeState", "readwrite");
+  const previous = await tx.store.get(episodeId) as ListenerEpisodeState | undefined;
+  await tx.store.put({
     episodeId,
     progress: previous?.progress ?? 0,
     completed: previous?.completed ?? false,
     reaction,
     lastPlayedAt: previous?.lastPlayedAt ?? new Date().toISOString(),
   } satisfies ListenerEpisodeState);
+  await tx.done;
 }
 
 export async function getPreference<T>(key: string, fallback: T): Promise<T> {
@@ -93,7 +101,11 @@ export async function downloadEpisode(
   const request = new Request(input.audioUrl);
   if (existing?.audioUrl === input.audioUrl && await cache.match(request)) return existing;
   const response = await fetch(input.audioUrl, { signal, mode: "cors" });
-  if (!response.ok) throw new Error(`Download failed (${response.status})`);
+  if (response.status !== 200) throw new Error(`Download failed (${response.status})`);
+  const contentType = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+  if (!/^(audio|video)\//.test(contentType) && contentType !== "application/octet-stream" && contentType !== "application/ogg") {
+    throw new Error("The download did not contain audio.");
+  }
   const total = Number(response.headers.get("content-length")) || 0;
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Streaming downloads are unavailable in this browser.");

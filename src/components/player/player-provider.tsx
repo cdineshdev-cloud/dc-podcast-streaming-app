@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import {
   downloadEpisode as saveDownload,
   getDownloads,
+  getEpisodeState,
   getEpisodeStates,
   getPlayableUrl,
   getPreference,
@@ -20,8 +21,9 @@ interface PlayerContextValue {
   current: Episode | null;
   queue: Episode[];
   playing: boolean;
-  currentTime: number;
-  duration: number;
+  loading: boolean;
+  playbackError: string | null;
+  sleepTimer: number | null;
   speed: number;
   volume: number;
   repeat: boolean;
@@ -47,21 +49,31 @@ interface PlayerContextValue {
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
+const PlayerProgress = createContext({ currentTime: 0, duration: 0 });
 
 export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const objectUrlRef = useRef<string | null>(null);
+  const generation = useRef(0);
+  const playCommand = useRef(0);
+  const pendingLoad = useRef<number | null>(null);
+  const selected = useRef<Episode | null>(null);
+  const queueRef = useRef<Episode[]>([]);
+  const wantsPlay = useRef(false);
+  const source = useRef<{ episode: Episode; url: string; object: boolean; seek: number | null } | null>(null);
   const sleepRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSavedRef = useRef(0);
+  const lastSavedRef = useRef<number>(0);
   const [current, setCurrent] = useState<Episode | null>(null);
   const [queue, setQueue] = useState<Episode[]>([]);
   const [playing, setPlaying] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeedState] = useState(1);
   const [volume, setVolumeState] = useState(1);
   const [repeat, setRepeat] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [sleepTimer, setSleepTimerState] = useState<number | null>(null);
   const [states, setStates] = useState<Record<string, ListenerEpisodeState>>({});
   const [downloads, setDownloads] = useState<DownloadRecord[]>([]);
   const persistenceRequested = useRef(false);
@@ -70,61 +82,148 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    void Promise.all([getEpisodeStates(), getDownloads().catch(() => []), getPreference("speed", 1), getPreference("volume", 1)]).then(([savedStates, savedDownloads, savedSpeed, savedVolume]) => {
-      setStates(Object.fromEntries(savedStates.map((state) => [state.episodeId, state])));
-      setDownloads(savedDownloads);
+    let active = true;
+    void Promise.all([getEpisodeStates().catch(() => []), getDownloads().catch(() => []), getPreference("speed", 1).catch(() => 1), getPreference("volume", 1).catch(() => 1)]).then(([savedStates, savedDownloads, savedSpeed, savedVolume]) => {
+      if (!active) return;
+      setStates((recent) => ({ ...Object.fromEntries(savedStates.map((state) => [state.episodeId, state])), ...recent }));
+      setDownloads((recent) => [...recent, ...savedDownloads.filter((record) => !recent.some((item) => item.episodeId === record.episodeId))]);
       setSpeedState(savedSpeed);
       setVolumeState(savedVolume);
     });
+    return () => { active = false; };
   }, []);
 
-  const loadEpisode = useCallback(async (episode: Episode, shouldPlay: boolean) => {
+  const journal = useCallback((audio: HTMLAudioElement, ended = false) => {
+    const active = source.current;
+    if (!active || audio.currentSrc !== active.url || audio.readyState < 1 || !Number.isFinite(audio.currentTime)) return;
+    const time = audio.currentTime;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : active.episode.duration;
+    const id = active.episode.id;
+    lastSavedRef.current = time;
+    const completed = ended || (duration > 0 && time >= duration);
+    const lastPlayedAt = new Date().toISOString();
+    setStates((previous) => ({
+      ...previous, [id]: { episodeId: id, progress: time, completed, lastPlayedAt, reaction: previous[id]?.reaction ?? null },
+    }));
+    void saveProgress(id, time, duration, ended).catch(() => undefined);
+  }, []);
+
+  const requestPlay = useCallback(async (audio: HTMLAudioElement, token: number) => {
+    const command = ++playCommand.current;
+    try { await audio.play(); }
+    catch (error) {
+      if (token !== generation.current || command !== playCommand.current || !wantsPlay.current) return;
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      wantsPlay.current = false;
+      setPlaying(false);
+      setLoading(false);
+      setPlaybackError("Couldn’t play this episode. Check your connection and tap Play to retry.");
+    }
+  }, []);
+
+  const loadEpisode = useCallback(async (episode: Episode) => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-    const playable = await getPlayableUrl(episode.audioUrl);
-    objectUrlRef.current = playable.revoke ? playable.url : null;
-    audio.src = playable.url;
+    const token = ++generation.current;
+    pendingLoad.current = token;
+    ++playCommand.current;
+    journal(audio);
+    const previous = source.current;
+    source.current = null;
+    audio.pause();
+    audio.removeAttribute("src");
     audio.load();
-    const saved = (await getEpisodeStates()).find((state) => state.episodeId === episode.id);
-    audio.currentTime = saved && !saved.completed ? saved.progress : 0;
-    if (shouldPlay) await audio.play();
-  }, []);
+    if (previous?.object) URL.revokeObjectURL(previous.url);
+
+    selected.current = episode;
+    wantsPlay.current = true;
+    lastSavedRef.current = 0;
+    setCurrent(episode);
+    setPlaying(false);
+    setLoading(true);
+    setPlaybackError(null);
+    setCurrentTime(0);
+    setDuration(episode.duration || 0);
+
+    try {
+      const [playable, saved] = await Promise.all([
+        getPlayableUrl(episode.audioUrl).catch(() => ({ url: episode.audioUrl, revoke: false })),
+        getEpisodeState(episode.id).catch(() => undefined),
+      ]);
+      if (token !== generation.current || audioRef.current !== audio) {
+        if (playable.revoke) URL.revokeObjectURL(playable.url);
+        return;
+      }
+      const url = new URL(playable.url, window.location.href).href;
+      const resume = saved && !saved.completed && Number.isFinite(saved.progress) ? Math.max(0, saved.progress) : 0;
+      lastSavedRef.current = resume;
+      pendingLoad.current = null;
+      source.current = { episode, url, object: playable.revoke, seek: resume || null };
+      audio.src = url;
+      audio.load();
+      if (wantsPlay.current) await requestPlay(audio, token);
+    } catch {
+      if (token !== generation.current) return;
+      pendingLoad.current = null;
+      wantsPlay.current = false;
+      setPlaying(false); setLoading(false);
+      setPlaybackError("Couldn’t open this episode. Tap Play to retry.");
+    }
+  }, [journal, requestPlay]);
+
+  const setPlayback = useCallback(async (play: boolean) => {
+    const audio = audioRef.current;
+    if (!audio || !selected.current) return;
+    const active = selected.current;
+    wantsPlay.current = play;
+    if (!play) {
+      ++playCommand.current;
+      audio.pause();
+      setPlaying(false);
+      setLoading(false);
+      journal(audio);
+    } else if (audio.error || (!source.current && pendingLoad.current === null)) {
+      await loadEpisode(active);
+    } else if (source.current) {
+      setPlaybackError(null);
+      setLoading(audio.readyState < 3);
+      await requestPlay(audio, generation.current);
+    } else {
+      setLoading(true);
+    }
+  }, [journal, loadEpisode, requestPlay]);
+
+  const togglePlay = useCallback(() => setPlayback(!wantsPlay.current), [setPlayback]);
 
   const playEpisode = useCallback(async (episode: Episode, nextQueue?: Episode[]) => {
-    const sameEpisode = current?.id === episode.id;
-    if (nextQueue) setQueue(nextQueue);
-    if (sameEpisode) {
-      const audio = audioRef.current;
-      if (audio?.paused) await audio.play(); else audio?.pause();
-      return;
+    if (nextQueue) {
+      queueRef.current = nextQueue;
+      setQueue(nextQueue);
     }
-    setCurrent(episode);
-    await loadEpisode(episode, true);
-  }, [current?.id, loadEpisode]);
-
-  const togglePlay = useCallback(async () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (audio.paused) await audio.play(); else audio.pause();
-  }, []);
+    if (selected.current?.id === episode.id && selected.current.audioUrl === episode.audioUrl) {
+      await togglePlay();
+    } else await loadEpisode(episode);
+  }, [loadEpisode, togglePlay]);
 
   const seek = useCallback((seconds: number) => {
-    if (!audioRef.current) return;
-    audioRef.current.currentTime = Math.max(0, Math.min(seconds, audioRef.current.duration || seconds));
+    const audio = audioRef.current;
+    const active = source.current;
+    if (!audio || !active || !Number.isFinite(seconds)) return;
+    const max = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : active.episode.duration || seconds;
+    const target = Math.max(0, Math.min(seconds, max));
+    if (audio.readyState < 1) {
+      active.seek = target;
+      setCurrentTime(Math.floor(target));
+    } else if (audio.currentSrc === active.url) audio.currentTime = target;
   }, []);
 
-  const skip = useCallback((delta: number) => seek((audioRef.current?.currentTime ?? 0) + delta), [seek]);
+  const skip = useCallback((delta: number) => seek((source.current?.seek ?? audioRef.current?.currentTime ?? 0) + delta), [seek]);
 
   const moveQueue = useCallback(async (direction: 1 | -1) => {
-    if (!current || !queue.length) return;
-    const index = queue.findIndex((episode) => episode.id === current.id);
-    const nextIndex = index + direction;
-    const nextEpisode = queue[nextIndex];
-    if (!nextEpisode) return;
-    setCurrent(nextEpisode);
-    await loadEpisode(nextEpisode, true);
-  }, [current, loadEpisode, queue]);
+    const index = queueRef.current.findIndex((episode) => episode.id === selected.current?.id);
+    const episode = index < 0 ? undefined : queueRef.current[index + direction];
+    if (episode) await loadEpisode(episode);
+  }, [loadEpisode]);
 
   const next = useCallback(() => moveQueue(1), [moveQueue]);
   const previous = useCallback(() => moveQueue(-1), [moveQueue]);
@@ -133,19 +232,19 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (!SPEEDS.includes(value as (typeof SPEEDS)[number])) return;
     setSpeedState(value);
     if (audioRef.current) audioRef.current.playbackRate = value;
-    void setPreference("speed", value);
+    void setPreference("speed", value).catch(() => undefined);
   }, []);
 
   const updateVolume = useCallback((value: number) => {
     const nextValue = Math.max(0, Math.min(1, value));
     setVolumeState(nextValue);
     if (audioRef.current) audioRef.current.volume = nextValue;
-    void setPreference("volume", nextValue);
+    void setPreference("volume", nextValue).catch(() => undefined);
   }, []);
 
   const react = useCallback(async (episodeId: string, reaction: Exclude<Reaction, null>) => {
     const nextReaction = states[episodeId]?.reaction === reaction ? null : reaction;
-    await setReaction(episodeId, nextReaction);
+    void setReaction(episodeId, nextReaction).catch(() => undefined);
     setStates((previousStates) => ({
       ...previousStates,
       [episodeId]: { episodeId, progress: previousStates[episodeId]?.progress ?? 0, completed: previousStates[episodeId]?.completed ?? false, lastPlayedAt: previousStates[episodeId]?.lastPlayedAt ?? new Date().toISOString(), reaction: nextReaction },
@@ -200,8 +299,9 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const setSleepTimer = useCallback((minutes: number | null) => {
     if (sleepRef.current) clearTimeout(sleepRef.current);
-    sleepRef.current = minutes ? setTimeout(() => audioRef.current?.pause(), minutes * 60_000) : null;
-  }, []);
+    setSleepTimerState(minutes);
+    sleepRef.current = minutes ? setTimeout(() => { setSleepTimerState(null); void setPlayback(false); }, minutes * 60_000) : null;
+  }, [setPlayback]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -211,11 +311,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, [speed, volume]);
 
   useEffect(() => {
-    if (!current || !("mediaSession" in navigator)) return;
+    if (!current || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.description, artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
     const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
-      ["play", () => void audioRef.current?.play()],
-      ["pause", () => audioRef.current?.pause()],
+      ["play", () => void setPlayback(true)],
+      ["pause", () => void setPlayback(false)],
       ["previoustrack", () => void previous()],
       ["nexttrack", () => void next()],
       ["seekbackward", (details) => skip(-(details.seekOffset ?? 10))],
@@ -225,45 +325,97 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     for (const [action, handler] of actions) {
       try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* unsupported action */ }
     }
-  }, [current, next, previous, seek, skip]);
+    return () => {
+      for (const [action] of actions) {
+        try { navigator.mediaSession.setActionHandler(action, null); } catch { /* unsupported action */ }
+      }
+      navigator.mediaSession.metadata = null;
+    };
+  }, [current, next, previous, seek, setPlayback, skip]);
 
-  useEffect(() => () => {
-    if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
-    if (sleepRef.current) clearTimeout(sleepRef.current);
-  }, []);
+  const invalidatePlayback = useCallback(() => { ++generation.current; ++playCommand.current; }, []);
+
+  useEffect(() => {
+    const checkpoint = () => { if (audioRef.current) journal(audioRef.current); };
+    const onHidden = () => { if (document.visibilityState === "hidden") checkpoint(); };
+    window.addEventListener("pagehide", checkpoint);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      invalidatePlayback();
+      window.removeEventListener("pagehide", checkpoint);
+      document.removeEventListener("visibilitychange", onHidden);
+      if (source.current?.object) URL.revokeObjectURL(source.current.url);
+      if (sleepRef.current) clearTimeout(sleepRef.current);
+    };
+  }, [invalidatePlayback, journal]);
 
   const value = useMemo<PlayerContextValue>(() => ({
-    current, queue, playing, currentTime, duration, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
+    current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
     playEpisode, togglePlay, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
     toggleRepeat: () => setRepeat((value) => !value), toggleExpanded: () => setExpanded((value) => !value),
     react, download, removeDownload, setSleepTimer,
-  }), [current, queue, playing, currentTime, duration, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, seek, skip, next, previous, updateSpeed, updateVolume, react, download, removeDownload, setSleepTimer]);
+  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, seek, skip, next, previous, updateSpeed, updateVolume, react, download, removeDownload, setSleepTimer]);
 
+  const progress = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
   return (
     <PlayerContext.Provider value={value}>
-      {children}
+      <PlayerProgress.Provider value={progress}>{children}</PlayerProgress.Provider>
       <audio
         ref={audioRef}
         preload="metadata"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onLoadedMetadata={(event) => setDuration(event.currentTarget.duration || current?.duration || 0)}
-        onTimeUpdate={(event) => {
-          const time = event.currentTarget.currentTime;
-          setCurrentTime(Math.floor(time));
-          if (current && time - lastSavedRef.current >= 5) {
-            lastSavedRef.current = time;
-            void saveProgress(current.id, time, event.currentTarget.duration || current.duration).then(() => setStates((previousStates) => ({
-              ...previousStates,
-              [current.id]: { episodeId: current.id, progress: time, completed: false, reaction: previousStates[current.id]?.reaction ?? null, lastPlayedAt: new Date().toISOString() },
-            })));
-          }
+        onPlaying={({ currentTarget: audio }) => {
+          if (audio.currentSrc !== source.current?.url) return;
+          if (!wantsPlay.current) { audio.pause(); return; }
+          setPlaying(true);
+          setLoading(false);
         }}
-        onEnded={() => {
-          if (repeat && audioRef.current) {
-            audioRef.current.currentTime = 0;
-            void audioRef.current.play();
-          } else void next();
+        onWaiting={({ currentTarget: audio }) => {
+          if (audio.currentSrc === source.current?.url && wantsPlay.current) setLoading(true);
+        }}
+        onPause={({ currentTarget: audio }) => {
+          if (audio.currentSrc !== source.current?.url || !audio.paused) return;
+          wantsPlay.current = false;
+          setPlaying(false); setLoading(false);
+          if (!audio.ended) journal(audio);
+        }}
+        onLoadedMetadata={({ currentTarget: audio }) => {
+          const active = source.current;
+          if (!active || audio.currentSrc !== active.url) return;
+          setDuration(Number.isFinite(audio.duration) ? audio.duration : active.episode.duration || 0);
+          const target = active.seek;
+          active.seek = null;
+          if (target !== null) seek(target);
+          if (!wantsPlay.current) setLoading(false);
+        }}
+        onTimeUpdate={({ currentTarget: audio }) => {
+          if (audio.currentSrc !== source.current?.url) return;
+          const time = audio.currentTime;
+          setCurrentTime(Math.floor(time));
+          if (Math.abs(time - lastSavedRef.current) >= 5) journal(audio);
+        }}
+        onSeeked={({ currentTarget: audio }) => {
+          if (audio.currentSrc !== source.current?.url) return;
+          setCurrentTime(Math.floor(audio.currentTime));
+          journal(audio);
+        }}
+        onError={({ currentTarget: audio }) => {
+          if (!audio.error || audio.src !== source.current?.url) return;
+          wantsPlay.current = false;
+          setPlaying(false); setLoading(false);
+          setPlaybackError("Couldn’t load this episode. Check your connection and tap Play to retry.");
+        }}
+        onEnded={({ currentTarget: audio }) => {
+          if (audio.currentSrc !== source.current?.url) return;
+          const following = queueRef.current.findIndex((episode) => episode.id === selected.current?.id) + 1;
+          if (repeat) {
+            audio.currentTime = 0;
+            wantsPlay.current = true;
+            void requestPlay(audio, generation.current);
+          } else {
+            journal(audio, true);
+            if (following > 0 && following < queueRef.current.length) void next();
+            else { wantsPlay.current = false; setPlaying(false); setLoading(false); }
+          }
         }}
       />
     </PlayerContext.Provider>
@@ -276,4 +428,5 @@ export function usePlayer() {
   return context;
 }
 
+export const usePlayerProgress = () => useContext(PlayerProgress);
 export { SPEEDS };

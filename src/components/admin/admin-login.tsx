@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { browserLocalPersistence, GoogleAuthProvider, setPersistence, signInWithPopup } from "firebase/auth";
 import { ArrowLeft, Headphones, LogIn, ShieldCheck } from "lucide-react";
+import { ThemePicker } from "@/components/public/theme-picker";
 import { getAdminSignInFeedback } from "@/lib/admin-sign-in-feedback";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 
@@ -31,7 +32,7 @@ export function AdminLogin() {
   }
   return (
     <main className="admin-login">
-      <Link href="/"><ArrowLeft /> Back to podcasts</Link>
+      <header className="admin-login-top"><Link href="/" prefetch={false}><ArrowLeft aria-hidden="true" /> Back to podcasts</Link><ThemePicker /></header>
       <section><div className="admin-logo"><Headphones /></div><span className="eyebrow">Restricted area</span><h1>Pod Admin</h1><p>Only approved Google accounts can upload, publish, edit or delete content.</p><div className="security-note"><ShieldCheck /><span><strong>Server-verified access</strong><small>Firebase session cookies and server-side authorization protect every admin action.</small></span></div>{isFirebaseConfigured ? <button className="admin-primary" disabled={busy} onClick={() => void login()}><LogIn /> {busy ? "Signing in…" : "Continue with Google"}</button> : <div className="admin-error">Firebase is not configured yet. Complete the environment setup before admin sign-in.</div>}{feedback ? <div className={feedback.kind === "notice" ? "admin-notice" : "admin-error"} role={feedback.kind === "notice" ? "status" : "alert"}>{feedback.message}</div> : null}</section>
     </main>
   );

@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+const OfflineContext = createContext(false);
+
+export function OfflineBanner() {
+  const offline = useContext(OfflineContext);
+  return offline ? <div className="offline-banner" role="status">Offline · Downloads are available</div> : null;
 }
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
@@ -20,12 +27,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("offline", sync);
     };
   }, []);
-  return (
-    <>
-      {offline ? <div className="offline-banner" role="status">Offline mode · downloaded episodes remain available</div> : null}
-      {children}
-    </>
-  );
+  return <OfflineContext.Provider value={offline}>{children}</OfflineContext.Provider>;
 }
 
 export function InstallPodButton() {

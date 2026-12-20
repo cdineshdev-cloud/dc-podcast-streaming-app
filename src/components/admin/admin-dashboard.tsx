@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, Trash2 } from "lucide-react";
+import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
@@ -232,7 +233,7 @@ export function AdminDashboard({ email }: { email: string }) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod</strong></Link><nav><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
-      <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><Link href="/" aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
+      <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><Link href="/" prefetch={false} aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
         <section id="editor" className="admin-section">
           <div className="admin-section-title"><Plus /><div><h2>{editing ? `Edit ${entity}` : `Add ${entity}`}</h2></div></div>
           <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (

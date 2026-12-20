@@ -2,12 +2,14 @@
 
 import { useEffect, useRef } from "react";
 import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateCcw, RotateCw, SkipBack, SkipForward, ThumbsDown, ThumbsUp } from "lucide-react";
-import { SPEEDS, usePlayer } from "@/components/player/player-provider";
+import { SPEEDS, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
 
 export function NowPlaying() {
   const player = usePlayer();
+  const progress = usePlayerProgress();
+  const playRequested = player.playing || player.loading;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isOpen = player.expanded && Boolean(player.current);
   useEffect(() => {
@@ -33,14 +35,15 @@ export function NowPlaying() {
       <div className="now-playing-body">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
         <div className="now-playing-copy"><h2>{player.current.title}</h2>{player.current.description.trim() !== player.current.title.trim() ? <span>{player.current.description}</span> : null}</div>
+        {player.playbackError ? <p className="episode-download-error" role="status">{player.playbackError}</p> : player.loading ? <p className="admin-field-hint" role="status">Buffering…</p> : null}
         <div className="full-progress">
-          <input type="range" min="0" max={player.duration || player.current.duration || 1} value={Math.min(player.currentTime, player.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
-          <div><span>{formatTime(player.currentTime)}</span><span>-{formatTime(Math.max(0, (player.duration || player.current.duration) - player.currentTime))}</span></div>
+          <input type="range" min="0" max={progress.duration || player.current.duration || 1} value={Math.min(progress.currentTime, progress.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
+          <div><span>{formatTime(progress.currentTime)}</span><span>-{formatTime(Math.max(0, (progress.duration || player.current.duration) - progress.currentTime))}</span></div>
         </div>
         <div className="full-controls">
           <button onClick={() => void player.previous()} aria-label="Previous episode"><SkipBack /></button>
           <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /></button>
-          <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={player.playing ? "Pause" : "Play"}>{player.playing ? <Pause /> : <Play />}</button>
+          <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>{playRequested ? <Pause /> : <Play />}</button>
           <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /></button>
           <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
         </div>
@@ -53,7 +56,7 @@ export function NowPlaying() {
         {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">
           <label>Speed<select value={player.speed} onChange={(event) => player.setSpeed(Number(event.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value}x</option>)}</select></label>
-          <label><Clock3 /> Sleep timer<select defaultValue="" onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+          <label><Clock3 /> Sleep timer<select value={player.sleepTimer ?? ""} onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
         </div>
       </div>
     </dialog>

@@ -1,0 +1,60 @@
+import { beforeEach, expect, it, vi } from "vitest";
+
+const mock = vi.hoisted(() => ({
+  requireAdmin: vi.fn(), firebase: vi.fn(), batchCreate: vi.fn(), batchCommit: vi.fn(),
+  directCreate: vi.fn(), directAudit: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({ requireAdmin: mock.requireAdmin }));
+vi.mock("@/lib/firebase/admin", () => ({ getFirebaseAdmin: mock.firebase }));
+vi.mock("@/lib/b2-audio", () => ({ checkB2Audio: vi.fn(), removeB2Audio: vi.fn() }));
+vi.mock("@/lib/cloudinary", () => ({ getCloudinary: vi.fn() }));
+vi.mock("firebase-admin/firestore", () => ({ FieldValue: { serverTimestamp: () => "server-time", delete: () => "delete-value" } }));
+
+import { GET, POST } from "@/app/api/admin/content/route";
+
+function createPlaylist() {
+  return new Request("https://pod.example.invalid/api/admin/content", {
+    method: "POST", body: JSON.stringify({ action:"create",entity:"playlist",data:{
+      podcastId:"fixture-series",title:"Fixture playlist",description:"Synthetic normal edit",order:1,status:"draft",
+    } }),
+  });
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mock.requireAdmin.mockResolvedValue({ uid:"fixture-admin",email:"qa@example.invalid" });
+  mock.firebase.mockReturnValue({ firestore:{
+    batch:()=>({create:mock.batchCreate,commit:mock.batchCommit}),
+    collection:(name:string)=>({
+      doc:()=>({id:name==="playlists"?"fixture-playlist":"fixture-audit",create:mock.directCreate}),
+      add:mock.directAudit,
+    }),
+  }});
+});
+
+it("commits normal content creation and its audit record together",async()=>{
+  mock.batchCommit.mockResolvedValue([]);
+  const response=await POST(createPlaylist());
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ok:true,id:"fixture-playlist"});
+  expect(mock.batchCreate).toHaveBeenNthCalledWith(1,expect.objectContaining({id:"fixture-playlist"}),expect.objectContaining({title:"Fixture playlist"}));
+  expect(mock.batchCreate).toHaveBeenNthCalledWith(2,expect.objectContaining({id:"fixture-audit"}),expect.objectContaining({entityId:"fixture-playlist",action:"create"}));
+  expect(mock.batchCommit).toHaveBeenCalledTimes(1);
+  expect(mock.directCreate).not.toHaveBeenCalled();
+  expect(mock.directAudit).not.toHaveBeenCalled();
+});
+
+it("does not report success or expose backend diagnostics when a batch fails",async()=>{
+  mock.batchCommit.mockRejectedValue(new Error("fixture private provider detail"));
+  const response=await POST(createPlaylist());
+  expect(response.status).toBe(503);
+  expect(JSON.stringify(await response.json())).not.toContain("fixture private");
+  expect(mock.directCreate).not.toHaveBeenCalled();
+});
+
+it("rejects ordinary unauthenticated admin reads and writes before touching storage",async()=>{
+  mock.requireAdmin.mockRejectedValue(new Error("UNAUTHORIZED"));
+  expect((await GET()).status).toBe(401);
+  expect((await POST(createPlaylist())).status).toBe(401);
+  expect(mock.firebase).not.toHaveBeenCalled();
+});

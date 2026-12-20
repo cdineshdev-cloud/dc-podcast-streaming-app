@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { connection } from "next/server";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
+import { normalizePodTheme, podThemeColors, themeCookie } from "@/lib/pod-themes";
 
 export const metadata: Metadata = {
   title: { default: "Pod", template: "%s · Pod" },
@@ -18,14 +19,20 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Pod" },
 };
 
-export const viewport: Viewport = { themeColor: "#090c0a", colorScheme: "dark light", width: "device-width", initialScale: 1, viewportFit: "cover" };
+async function requestTheme() {
+  return normalizePodTheme((await cookies()).get(themeCookie)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await requestTheme();
+  return { themeColor: podThemeColors[theme], colorScheme: "dark light", width: "device-width", initialScale: 1, viewportFit: "cover" };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  // The CSP nonce is created per request by proxy.ts.
-  await connection();
+  const theme = await requestTheme();
   return (
-    <html lang="en" data-theme="dark" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`} suppressHydrationWarning>
-      <body className="min-h-full"><ThemeProvider>{children}</ThemeProvider></body>
+    <html lang="en" data-theme={theme} className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`} suppressHydrationWarning>
+      <body className="min-h-full"><ThemeProvider initialTheme={theme}>{children}</ThemeProvider></body>
     </html>
   );
 }

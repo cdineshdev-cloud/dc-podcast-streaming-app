@@ -15,8 +15,8 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
 
   return (
     <article className={`episode-row ${isCurrent ? "is-current" : ""}`}>
-      <button className="episode-play" onClick={() => void player.playEpisode(episode, queue)} aria-label={`${isCurrent && player.playing ? "Pause" : "Play"} ${episode.title}`}>
-        {isCurrent && player.playing ? <Pause /> : <Play />}
+      <button className="episode-play" onClick={() => void player.playEpisode(episode, queue)} aria-label={`${isCurrent && (player.playing || player.loading) ? "Pause" : "Play"} ${episode.title}`}>
+        {isCurrent && (player.playing || player.loading) ? <Pause /> : <Play />}
       </button>
       <div className="episode-copy">
         <div className="episode-title-line">

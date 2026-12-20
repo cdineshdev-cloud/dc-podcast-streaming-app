@@ -24,19 +24,25 @@ export async function GET() {
       return [entity, snapshot.docs.map((doc) => ({ id: doc.id, ...serialize(doc.data()) }))];
     }));
     return NextResponse.json(Object.fromEntries(entries));
-  } catch {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  } catch (error) {
+    const unauthorized = error instanceof Error && error.message === "UNAUTHORIZED";
+    return NextResponse.json({ error: unauthorized ? "Unauthorized" : "Couldn’t load the content library." }, { status: unauthorized ? 401 : 503 });
   }
 }
 
 export async function POST(request: Request) {
   try {
     const admin = await requireAdmin();
-    const parsed = contentRequestSchema.parse(await request.json());
+    const input = contentRequestSchema.safeParse(await request.json().catch(() => null));
+    if (!input.success) return NextResponse.json({ error: "Invalid content request." }, { status: 400 });
+    const parsed = input.data;
     const firestore = getFirebaseAdmin().firestore;
     const collection = firestore.collection(collectionNames[parsed.entity]);
     const id = parsed.id;
-    let resultId = id;
+    const audit = (entityId: string) => ({
+      actorUid: admin.uid, actorEmail: admin.email, action: parsed.action, entity: parsed.entity,
+      entityId, timestamp: FieldValue.serverTimestamp(),
+    });
 
     if (parsed.action === "delete") {
       if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
@@ -56,8 +62,15 @@ export async function POST(request: Request) {
         else if (publicId?.startsWith("dc-podcast-studio/")) await getCloudinary().uploader.destroy(publicId, { resource_type: "video", invalidate: true });
       }
       await collection.doc(id).delete();
+      // Storage and Firestore can't be committed together. A late audit failure must not imply deletion failed.
+      await firestore.collection("adminAuditLogs").add(audit(id)).catch(() => {
+        console.warn("Pod admin delete completed; audit entry unavailable.");
+      });
+      return NextResponse.json({ ok: true, id });
     } else {
-      const validated = entitySchemas[parsed.entity].parse(parsed.data ?? {});
+      const checked = entitySchemas[parsed.entity].safeParse(parsed.data ?? {});
+      if (!checked.success) return NextResponse.json({ error: "Check the content fields and try again." }, { status: 400 });
+      const validated = checked.data;
       if (parsed.action === "update" && !id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
       const ref = id && parsed.action === "update" ? collection.doc(id) : collection.doc();
       const changes: Record<string, unknown> = { ...validated };
@@ -75,16 +88,17 @@ export async function POST(request: Request) {
         } else if (prior?.b2AudioKey) changes.b2AudioKey = FieldValue.delete();
       }
       const payload = { ...changes, updatedAt: FieldValue.serverTimestamp(), ...(parsed.action === "create" ? { createdAt: FieldValue.serverTimestamp() } : {}) };
-      if (parsed.action === "create") await ref.create(payload);
-      else await ref.update(payload);
-      resultId = ref.id;
+      const batch = firestore.batch();
+      if (parsed.action === "create") batch.create(ref, payload);
+      else batch.update(ref, payload);
+      batch.create(firestore.collection("adminAuditLogs").doc(), audit(ref.id));
+      await batch.commit();
+      return NextResponse.json({ ok: true, id: ref.id });
     }
 
-    await firestore.collection("adminAuditLogs").add({ actorUid: admin.uid, actorEmail: admin.email, action: parsed.action, entity: parsed.entity, entityId: resultId, timestamp: FieldValue.serverTimestamp() });
-    return NextResponse.json({ ok: true, id: resultId });
   } catch (error) {
     if (error instanceof Error && error.message === "UNAUTHORIZED") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid request." }, { status: 400 });
+    return NextResponse.json({ error: "Couldn’t complete the content change. Refresh before trying again." }, { status: 503 });
   }
 }
 

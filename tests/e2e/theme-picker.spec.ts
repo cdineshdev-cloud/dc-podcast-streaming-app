@@ -29,3 +29,48 @@ test("theme picker shows all Pod palettes, checks the active choice and remember
   await expect(page.locator("html")).toHaveAttribute("data-theme", "retro");
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#fff3d9");
 });
+
+test("an existing listener theme survives Admin navigation, metadata swaps, and refresh", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("dc-podcast-theme")) localStorage.setItem("dc-podcast-theme", "retro");
+  });
+  await page.goto("/");
+  const html = page.locator("html");
+  const themeColor = page.locator('meta[name="theme-color"]');
+  await expect(html).toHaveAttribute("data-theme", "retro");
+  await expect(themeColor).toHaveAttribute("content", "#fff3d9");
+
+  await page.getByRole("link", { name: "Admin sign-in", exact: true })
+    .or(page.getByRole("link", { name: "Admin", exact: true })).filter({ visible: true }).click();
+  await expect(page.getByRole("heading", { name: "Pod Admin" })).toBeVisible({ timeout: 15000 });
+  await expect(html).toHaveAttribute("data-theme", "retro");
+  await expect(themeColor).toHaveAttribute("content", "#fff3d9");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 243, 217)");
+
+  // Handle a late metadata update (or replacement) without losing the active color.
+  await page.evaluate(() => {
+    const tag = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!;
+    const replacement = tag.cloneNode() as HTMLMetaElement;
+    replacement.content = "#090c0a";
+    tag.replaceWith(replacement);
+  });
+  await expect(themeColor).toHaveAttribute("content", "#fff3d9");
+
+  await page.getByRole("button", { name: "Choose theme", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Choose theme", exact: true });
+  await expect(picker.getByRole("button", { name: "Retro", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await picker.getByRole("button", { name: "Sketch", exact: true }).click();
+  await picker.getByRole("button", { name: "Close theme picker", exact: true }).click();
+  await expect(themeColor).toHaveAttribute("content", "#f7f7f5");
+  const initial = await page.request.get("/admin");
+  expect(await initial.text()).toMatch(/<html[^>]*data-theme="sketch"/);
+  expect(await initial.text()).toMatch(/<meta name="theme-color" content="#f7f7f5"/);
+
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "sketch");
+  await expect(themeColor).toHaveAttribute("content", "#f7f7f5");
+  await page.getByRole("link", { name: "Back to podcasts", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await expect(html).toHaveAttribute("data-theme", "sketch");
+  await expect(themeColor).toHaveAttribute("content", "#f7f7f5");
+});

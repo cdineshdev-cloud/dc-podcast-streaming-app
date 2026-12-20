@@ -9,7 +9,7 @@ import { EpisodeRow } from "@/components/public/episode-row";
 import { MiniPlayer } from "@/components/player/mini-player";
 import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
-import { InstallPodButton } from "@/components/providers/pwa-provider";
+import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -216,7 +216,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
   return (
     <div className={player.current ? "app-shell has-player" : "app-shell"}>
       <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
+      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
     </div>

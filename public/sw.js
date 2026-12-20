@@ -1,4 +1,4 @@
-const SHELL_CACHE = "dc-podcast-shell-v5";
+const SHELL_CACHE = "dc-podcast-shell-v6";
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
 const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 
@@ -15,7 +15,7 @@ self.addEventListener("install", (event) => {
     }
     await cache.addAll([...assets]);
     await cache.put("/", response);
-    await self.skipWaiting();
+    // Activate normally after older tabs close. Keep their hashed chunks usable while they play.
   })());
 });
 

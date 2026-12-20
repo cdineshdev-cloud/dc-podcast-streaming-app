@@ -37,3 +37,16 @@ it("plays a downloaded revision with the same stable cache key after the B2 redi
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect([...entries.keys()]).toEqual([url(originalKey)]);
 });
+
+it("does not mark partial audio or an HTML response as an offline download", async () => {
+  const put = vi.fn();
+  vi.stubGlobal("caches", { open: async () => ({ put }) });
+  const online = vi.fn().mockResolvedValueOnce(new Response("abc", { status:206, headers:{"Content-Type":"audio/mpeg"} }))
+    .mockResolvedValueOnce(new Response("<html>temporary error</html>", { status:200, headers:{"Content-Type":"text/html"} }));
+  vi.stubGlobal("fetch",online);
+  const episode={episodeId:"1",title:"Audio",audioUrl:"https://pod.example.invalid/1.mp3"};
+  await expect(downloadEpisode(episode)).rejects.toThrow("206");
+  await expect(downloadEpisode(episode)).rejects.toThrow("did not contain audio");
+  expect(put).not.toHaveBeenCalled();
+  expect(records.has("1")).toBe(false);
+});
