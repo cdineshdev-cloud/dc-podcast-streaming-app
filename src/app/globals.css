@@ -420,3 +420,55 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
 @media (max-width: 740px) {
   .card-grid.home-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Keep the active track, its controls and the page navigation visually separate. */
+.app-shell { --pod-accent-text: var(--accent-2); }
+:root[data-theme="light"] .app-shell { --pod-accent-text: #166534; }
+.app-shell .catalog-card-copy em,
+.app-shell .success-text,
+.app-shell .download-progress,
+.app-shell .episode-row.is-current h3,
+.app-shell .episode-actions button.active,
+.app-shell .now-playing-tools button.active,
+.app-shell .mobile-nav button.active { color: var(--pod-accent-text); }
+.playlist-view { margin-top: clamp(10px, 3vw, 28px); }
+.playlist-back {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  margin: 0 0 12px; padding: 0 12px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--surface); color: var(--text); cursor: pointer;
+}
+.playlist-back:hover { background: var(--surface-2); }
+.playlist-view h1, .episode-title-line h3, .now-playing-copy { overflow-wrap: anywhere; }
+.episode-title-line { align-items: baseline; }
+.episode-title-line h3 { min-width: 0; line-height: 1.35; }
+.episode-meta { flex-wrap: wrap; gap: 6px 12px; margin-top: 4px; }
+.episode-actions { flex-wrap: wrap; }
+.episode-actions button { width: 44px; height: 44px; }
+.player-center, .player-progress input, .volume-control input { min-width: 0; }
+.now-playing-summary { min-height: 44px; border-radius: 10px; }
+.now-playing-summary .cover-mini { flex-shrink: 0; }
+.now-playing {
+  margin: 0; padding: 0; border: 0; width: 100%; max-width: none;
+  height: 100dvh; max-height: none; color: var(--text); overscroll-behavior: contain;
+}
+.now-playing:not([open]) { display: none; }
+.now-playing header { background: var(--bg); }
+.now-playing-body { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+@media (min-width: 961px) {
+  .mini-player { grid-template-columns: minmax(110px,1fr) minmax(225px,1.35fr) minmax(84px,.5fr); }
+}
+@media (max-width: 720px) {
+  .episode-row { column-gap: 10px; row-gap: 4px; }
+  .episode-copy > p { overflow-wrap: anywhere; }
+  .mini-player { grid-template-columns: minmax(0,1fr) auto; column-gap: 10px; padding: 8px 10px 24px; }
+  .mini-player .cover-mini { width: 44px; height: 44px; }
+  .mini-player .primary-control { width: 44px; height: 44px; }
+  .mini-player .now-playing-summary { gap: 9px; }
+  .mini-player .player-progress { bottom: 3px; }
+  .mini-player .player-progress input { height: 18px; margin: 0; }
+  .now-playing header { height: 60px; padding-inline: 16px; }
+  .now-playing-body { padding-inline: 18px; gap: 18px; }
+  .full-controls { gap: clamp(4px, 2vw, 10px); }
+  .full-controls .primary-control { width: 58px; height: 58px; }
+  .full-controls button:not(.primary-control) { width: 44px; height: 44px; }
+}

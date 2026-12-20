@@ -23,13 +23,13 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
           <span className="episode-number">{episode.episodeNumber}</span>
           <h3>{episode.title}</h3>
         </div>
-        <p>{episode.description}</p>
+        {episode.description.trim() !== episode.title.trim() ? <p>{episode.description}</p> : null}
         <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
-        {percent > 0 && percent < 95 ? <div className="resume-bar" aria-label={`${Math.round(percent)} percent listened`}><span style={{ width: `${percent}%` }} /></div> : null}
+        {percent > 0 && percent < 95 ? <div className="resume-bar" role="progressbar" aria-label="Listening progress" aria-valuenow={Math.round(percent)}><span style={{ width: `${percent}%` }} /></div> : null}
       </div>
       <div className="episode-actions">
-        <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label="Like episode"><ThumbsUp /></button>
-        <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label="Dislike episode"><ThumbsDown /></button>
+        <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label="Like episode" aria-pressed={state?.reaction === "like"}><ThumbsUp /></button>
+        <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label="Dislike episode" aria-pressed={state?.reaction === "dislike"}><ThumbsDown /></button>
         {downloaded ? (
           <button onClick={() => void player.removeDownload(episode)} aria-label="Remove offline download"><Trash2 /></button>
         ) : (

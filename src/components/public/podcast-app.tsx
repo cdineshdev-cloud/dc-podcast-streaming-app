@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Download, Headphones, Home, Library, Moon, Search, Settings, Sun } from "lucide-react";
+import { ArrowLeft, Download, Headphones, Home, Library, Moon, Search, Settings, Sun } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
@@ -117,7 +117,8 @@ export function PodcastApp() {
     const playlist = catalog.playlists.find((item) => item.id === playlistId);
     if (!playlist) return <EmptyState title="Playlist unavailable" text="This playlist may be unpublished." />;
     const episodes = sortPlaylistItems(catalog.episodes.filter((item) => item.playlistId === playlist.id));
-    return <section className="content-section" aria-labelledby="playlist-title">
+    return <section className="content-section playlist-view" aria-labelledby="playlist-title">
+      <button className="playlist-back" onClick={() => setView({ type: "home" })}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
       {episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}
     </section>;

@@ -10,9 +10,9 @@ export function MiniPlayer() {
   if (!player.current) return null;
   return (
     <section className="mini-player" aria-label="Audio player">
-      <button className="now-playing-summary" onClick={player.toggleExpanded} aria-label="Open Now Playing">
+      <button className="now-playing-summary" onClick={player.toggleExpanded} aria-label="Open Now Playing" aria-haspopup="dialog">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="mini" />
-        <span><strong>{player.current.title}</strong><small>{player.current.description}</small></span>
+        <span><strong>{player.current.title}</strong>{player.current.description.trim() !== player.current.title.trim() ? <small>{player.current.description}</small> : null}</span>
         <ChevronUp aria-hidden="true" />
       </button>
       <div className="player-center">

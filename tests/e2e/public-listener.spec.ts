@@ -18,3 +18,60 @@ test("a listener can search published titles and recover from an empty result", 
   await input.clear();
   await expect(page.getByRole("heading", { name: "Search everything" })).toBeVisible();
 });
+
+test("Now Playing is keyboard-dismissable and fits the listener viewport", async ({ page }, testInfo) => {
+  await page.route("**/pod-qa-tone.wav", async (route) => {
+    const data = Buffer.alloc(44 + 8000 * 2 * 4);
+    data.write("RIFF"); data.writeUInt32LE(data.length - 8, 4); data.write("WAVEfmt ", 8);
+    data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
+    data.writeUInt32LE(8000, 24); data.writeUInt32LE(16000, 28);
+    data.writeUInt16LE(2, 32); data.writeUInt16LE(16, 34);
+    data.write("data", 36); data.writeUInt32LE(data.length - 44, 40);
+    await route.fulfill({ contentType: "audio/wav", body: data });
+  });
+  await page.goto("/");
+  const title = "தமிழ் • " + "LongEpisodeTitle".repeat(10);
+  await page.evaluate(async (title) => {
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("dc-podcast-listener-v1", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("episodeState", { keyPath: "episodeId" });
+        request.result.createObjectStore("downloads", { keyPath: "episodeId" });
+        request.result.createObjectStore("preferences");
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("downloads", "readwrite");
+        tx.objectStore("downloads").put({ episodeId: "qa-tone", title, audioUrl: new URL("/pod-qa-tone.wav", location.href).href, downloadedAt: new Date(0).toISOString(), size: 64044, status: "complete" });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }, title);
+  await page.reload();
+  await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
+  await page.getByRole("button", { name: "Play " + title }).click();
+  const trigger = page.getByRole("button", { name: "Open Now Playing" });
+  await expect(trigger).toBeVisible();
+  await trigger.focus();
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Now Playing" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close Now Playing" })).toBeFocused();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await dialog.getByRole("button", { name: "Like", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Like", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: testInfo.outputPath("now-playing.png"), animations: "disabled" });
+  for (const width of [320, 360, 375, 390, 414, 480, 768, 961, 1024, 1280, 1440, 1920, 2560]) {
+    await page.setViewportSize({ width, height: width < 768 ? 740 : 900 });
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth), `player width ${width}`).toBe(true);
+    expect(await dialog.getByRole("button", { name: "Next episode" }).evaluate((el) => el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  }
+  await page.setViewportSize({ width: 740, height: 390 });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

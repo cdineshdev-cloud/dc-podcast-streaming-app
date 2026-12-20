@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateCcw, RotateCw, SkipBack, SkipForward, ThumbsDown, ThumbsUp } from "lucide-react";
 import { SPEEDS, usePlayer } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
@@ -7,19 +8,31 @@ import { formatTime } from "@/lib/format";
 
 export function NowPlaying() {
   const player = usePlayer();
-  if (!player.expanded || !player.current) return null;
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const isOpen = player.expanded && Boolean(player.current);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || !isOpen) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [isOpen]);
+  if (!isOpen || !player.current) return null;
+  function closePlayer() {
+    dialogRef.current?.close();
+    player.toggleExpanded();
+  }
   const reaction = player.states[player.current.id]?.reaction;
   const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id);
   return (
-    <div className="now-playing" role="dialog" aria-modal="true" aria-label="Now Playing">
+    <dialog ref={dialogRef} className="now-playing" aria-label="Now Playing" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
       <header>
-        <button onClick={player.toggleExpanded} aria-label="Close Now Playing"><ChevronDown /></button>
+        <button onClick={closePlayer} aria-label="Close Now Playing"><ChevronDown /></button>
         <span>Now Playing</span>
         <ListMusic aria-hidden="true" />
       </header>
       <div className="now-playing-body">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
-        <div className="now-playing-copy"><p>Pod</p><h2>{player.current.title}</h2><span>{player.current.description}</span></div>
+        <div className="now-playing-copy"><h2>{player.current.title}</h2>{player.current.description.trim() !== player.current.title.trim() ? <span>{player.current.description}</span> : null}</div>
         <div className="full-progress">
           <input type="range" min="0" max={player.duration || player.current.duration || 1} value={Math.min(player.currentTime, player.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
           <div><span>{formatTime(player.currentTime)}</span><span>-{formatTime(Math.max(0, (player.duration || player.current.duration) - player.currentTime))}</span></div>
@@ -32,9 +45,9 @@ export function NowPlaying() {
           <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
         </div>
         <div className="now-playing-tools">
-          <button className={reaction === "like" ? "active" : ""} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
-          <button className={reaction === "dislike" ? "active" : ""} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
-          <button className={player.repeat ? "active" : ""} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
+          <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
+          <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
+          <button className={player.repeat ? "active" : ""} aria-pressed={player.repeat} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
           <button disabled={downloaded} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : "Download"}</button>
         </div>
         <div className="player-options">
@@ -42,6 +55,6 @@ export function NowPlaying() {
           <label><Clock3 /> Sleep timer<select defaultValue="" onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
