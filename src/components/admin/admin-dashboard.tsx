@@ -7,12 +7,13 @@ import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
 type Entity = "playlist" | "episode";
+type AudioProvider = "b2" | "cloudinary";
 type EntityItem = Playlist | Episode;
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
 
-async function mediaUpload(file: File, kind: "audio" | "image", progress: (value: number) => void): Promise<Record<string, unknown>> {
-  const signatureResponse = await fetch("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size } : {}) }) });
+async function mediaUpload(file: File, kind: "audio" | "image", progress: (value: number) => void, audioProvider?: AudioProvider): Promise<Record<string, unknown>> {
+  const signatureResponse = await fetch("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size, provider: audioProvider ?? "b2" } : {}) }) });
   const signature = await signatureResponse.json();
   if (!signatureResponse.ok) throw new Error(signature.error ?? "Could not authorize upload.");
   if (signature.provider === "b2-relay") {
@@ -137,9 +138,10 @@ export function AdminDashboard({ email }: { email: string }) {
         let duration = priorEpisode?.duration || 0;
         let fileSize = priorEpisode?.fileSize || 0;
         let format = priorEpisode?.format || "mp3";
+        const audioProvider = String(form.get("audioProvider") || "b2") as AudioProvider;
         const audio = form.get("audioFile");
         if (audio instanceof File && audio.size) {
-          const upload = await mediaUpload(audio, "audio", setUploadProgress);
+          const upload = await mediaUpload(audio, "audio", setUploadProgress, audioProvider);
           b2AudioKey = typeof upload.b2AudioKey === "string" ? upload.b2AudioKey : undefined;
           audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
         }
@@ -193,6 +195,7 @@ export function AdminDashboard({ email }: { email: string }) {
           {entity === "episode" ? <label className="wide">Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId ?? (entity === "episode" ? activePlaylistId : "")} required><option value="" disabled>Select a playlist</option>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
           <label className="wide">Title<input name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
           {entity === "episode" ? <label className="wide"><FileAudio /> Audio file<input name="audioFile" type="file" accept="audio/*" required={!editing} /></label> : null}
+          {entity === "episode" ? <label>Audio storage<select name="audioProvider" defaultValue={editing ? (editing as Episode).b2AudioKey ? "b2" : "cloudinary" : "b2"}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option></select></label> : null}
           {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
           <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>
@@ -206,3 +209,4 @@ export function AdminDashboard({ email }: { email: string }) {
     </div>
   );
 }
+

@@ -26,6 +26,9 @@ it("keeps dates on playlists and lets the admin move an episode within its playl
   expect(screen.getByLabelText("Playlist date")).toBeVisible();
   expect(screen.queryByText(/^category$/i)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Episodes" }));
+  expect(screen.getByLabelText("Audio storage")).toHaveValue("b2");
+  expect(screen.getByRole("option", { name: "Backblaze B2 (recommended)" })).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Cloudinary" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Playlist date")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Publish date")).not.toBeInTheDocument();
   const up = await screen.findByRole("button", { name: "Move Second song up" });
@@ -35,3 +38,4 @@ it("keeps dates on playlists and lets the admin move an episode within its playl
   const patch = mockFetch.mock.calls.find(([, options]) => options?.method === "PATCH")?.[1];
   expect(JSON.parse(String(patch?.body))).toEqual({ playlistId: "p1", episodeId: "b", direction: "up" });
 });
+
