@@ -32,6 +32,9 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   await page.goto("/");
   const title = "தமிழ் • " + "LongEpisodeTitle".repeat(10);
   await page.evaluate(async (title) => {
+    const audioUrl = new URL("/pod-qa-tone.wav", location.href).href;
+    const response = await fetch(audioUrl);
+    await (await caches.open("dc-podcast-audio-v1")).put(audioUrl, response);
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open("dc-podcast-listener-v1", 1);
       request.onupgradeneeded = () => {
@@ -43,7 +46,7 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction("downloads", "readwrite");
-        tx.objectStore("downloads").put({ episodeId: "qa-tone", title, audioUrl: new URL("/pod-qa-tone.wav", location.href).href, downloadedAt: new Date(0).toISOString(), size: 64044, status: "complete" });
+        tx.objectStore("downloads").put({ episodeId: "qa-tone", title, audioUrl, downloadedAt: new Date(0).toISOString(), size: 64044, status: "complete" });
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); reject(tx.error); };
       };
@@ -74,4 +77,13 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("mobile top bar has an icon linking to Admin without gating listening", async ({ page }, testInfo) => {
+  await page.goto("/");
+  const link = page.getByRole("link", { name: "Admin sign-in", exact: true });
+  if (testInfo.project.name === "mobile-chromium") await expect(link).toBeVisible();
+  else await expect(link).toHaveCount(0);
+  await expect(page.locator(".mobile-admin-link")).toHaveAttribute("href", "/admin");
+  await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
 });

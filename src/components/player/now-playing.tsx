@@ -22,7 +22,7 @@ export function NowPlaying() {
     player.toggleExpanded();
   }
   const reaction = player.states[player.current.id]?.reaction;
-  const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id);
+  const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id && item.audioUrl === player.current?.audioUrl);
   return (
     <dialog ref={dialogRef} className="now-playing" aria-label="Now Playing" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
       <header>
@@ -48,8 +48,9 @@ export function NowPlaying() {
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
           <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
           <button className={player.repeat ? "active" : ""} aria-pressed={player.repeat} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
-          <button disabled={downloaded} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : "Download"}</button>
+          <button disabled={downloaded || Boolean(player.downloadProgress[player.current.id])} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : player.downloadProgress[player.current.id] ? "Downloading…" : "Download"}</button>
         </div>
+        {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">
           <label>Speed<select value={player.speed} onChange={(event) => player.setSpeed(Number(event.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value}x</option>)}</select></label>
           <label><Clock3 /> Sleep timer<select defaultValue="" onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>

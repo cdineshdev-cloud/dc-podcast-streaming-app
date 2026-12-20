@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { ArrowLeft, Download, Headphones, Home, Library, Moon, Search, Settings, Sun } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Moon, Search, Settings, Sun, UserRound } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
@@ -13,7 +13,9 @@ import { useTheme } from "@/components/providers/theme-provider";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import { useCatalog } from "@/lib/use-catalog";
-import type { Episode, PublicView } from "@/types/podcast";
+import { getOfflinePlaylists, rememberOfflinePlaylist } from "@/lib/listener-store";
+import { availableOfflineTracks, makeOfflinePlaylist, sameOfflinePlaylist, savePlaylistTracks } from "@/lib/offline-playlist";
+import type { Episode, OfflinePlaylist, PublicView } from "@/types/podcast";
 
 const navItems = [
   { type: "home" as const, label: "Home", icon: Home },
@@ -31,11 +33,53 @@ function EmptyState({ title, text }: { title: string; text: string }) {
 }
 
 export function PodcastApp() {
-  const { catalog, loading, error } = useCatalog();
+  return <PodcastListener {...useCatalog()} />;
+}
+
+export function PodcastListener({ catalog, loading, error }: ReturnType<typeof useCatalog>) {
   const player = usePlayer();
   const { theme, toggle } = useTheme();
   const [view, setView] = useState<PublicView>({ type: "home" });
   const [searchText, setSearchText] = useState("");
+
+  const [offlinePlaylists, setOfflinePlaylists] = useState<OfflinePlaylist[]>([]);
+  const [batch, setBatch] = useState<{ id: string; done: number; total: number } | null>(null);
+  const [batchNotice, setBatchNotice] = useState<{ id: string; text: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getOfflinePlaylists().then((items) => {
+      if (!cancelled) setOfflinePlaylists((current) => [...current, ...items.filter((item) => !current.some((saved) => saved.id === item.id))]);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const downloadIndex = useMemo(() => new Map(player.downloads.map((item) => [item.episodeId, item])), [player.downloads]);
+
+  async function downloadPlaylist(playlist: OfflinePlaylist, episodes: Episode[]) {
+    if (batch || !playlist.tracks.length) return;
+    setBatchNotice(null);
+    setBatch({ id: playlist.id, done: 0, total: playlist.tracks.length });
+    const byId = new Map(episodes.map((episode) => [episode.id, episode]));
+    try {
+      const result = await savePlaylistTracks(playlist, async (track) => {
+        const episode = byId.get(track.id);
+        return episode ? player.download(episode) : false;
+      }, (done) => setBatch({ id: playlist.id, done, total: playlist.tracks.length }));
+      // Save the playlist structure even after a partial failure, but only show bytes actually cached.
+      if (result.complete > 0) {
+        await rememberOfflinePlaylist(playlist);
+        setOfflinePlaylists((items) => [playlist, ...items.filter((item) => item.id !== playlist.id)]);
+      }
+      if (result.complete !== result.total) {
+        setBatchNotice({ id: playlist.id, text: `${result.complete} of ${result.total} episodes saved. Retry to continue.` });
+      }
+    } catch {
+      setBatchNotice({ id: playlist.id, text: "Couldn’t save the playlist. Any downloaded episodes are still in Downloads. Retry to continue." });
+    } finally {
+      setBatch(null);
+    }
+  }
 
   const continueListening = useMemo(() => catalog.episodes.filter((episode) => {
     const state = player.states[episode.id];
@@ -102,7 +146,30 @@ export function PodcastApp() {
   }
 
   function renderDownloads() {
-    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser/PWA and can be removed any time.</p></div><Section title={`${downloadedEpisodes.length} downloaded episode${downloadedEpisodes.length === 1 ? "" : "s"}`}>{episodeList(downloadedEpisodes, "Nothing downloaded", "Tap the download icon on an episode to make it available offline.")}</Section></>;
+    const playlists = offlinePlaylists.map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).length })).filter(({ count }) => count > 0);
+    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div>
+      {playlists.length ? <Section title="Downloaded playlists"><div className="downloaded-playlists">{playlists.map(({ playlist, count }) => (
+        <button key={playlist.id} className="downloaded-playlist" onClick={() => setView({ type: "offlinePlaylist", playlistId: playlist.id })} aria-label={`Open offline playlist ${playlist.title}`}>
+          <Download aria-hidden="true" /><span><strong>{playlist.title}</strong><small>{count < playlist.tracks.length ? `${count} of ${playlist.tracks.length} saved` : `${count} episode${count === 1 ? "" : "s"} saved`}</small></span>
+        </button>
+      ))}</div></Section> : null}
+      <Section title={`${downloadedEpisodes.length} downloaded episode${downloadedEpisodes.length === 1 ? "" : "s"}`}>{episodeList(downloadedEpisodes, "Nothing downloaded", "Download a playlist or episode to listen offline.")}</Section>
+    </>;
+  }
+
+  function renderOfflinePlaylist(id: string) {
+    const playlist = offlinePlaylists.find((item) => item.id === id);
+    const saved = playlist ? availableOfflineTracks(playlist, downloadIndex) : [];
+    const episodes = saved.map((track, index): Episode => ({
+      ...track, playlistId: id, podcastId: "", status: "published", publishedAt: "",
+      description: track.title, episodeNumber: index + 1, order: index + 1,
+    }));
+    return <section className="content-section playlist-view" aria-labelledby="offline-playlist-title">
+      <button className="playlist-back" onClick={() => setView({ type: "downloads" })}><ArrowLeft aria-hidden="true" /> Downloads</button>
+      <div className="section-heading"><div><h1 id="offline-playlist-title" className="home-playlists-title">{playlist?.title ?? "Offline playlist"}</h1>
+      {playlist && saved.length < playlist.tracks.length ? <p>{saved.length} of {playlist.tracks.length} episodes available offline</p> : null}</div></div>
+      {episodeList(episodes, "No episodes saved", "Download the playlist again when you’re online.")}
+    </section>;
   }
 
   function renderPodcast(podcastId: string) {
@@ -117,20 +184,34 @@ export function PodcastApp() {
     const playlist = catalog.playlists.find((item) => item.id === playlistId);
     if (!playlist) return <EmptyState title="Playlist unavailable" text="This playlist may be unpublished." />;
     const episodes = sortPlaylistItems(catalog.episodes.filter((item) => item.playlistId === playlist.id));
+    const offline = makeOfflinePlaylist(playlist, episodes);
+    const saved = offlinePlaylists.find((item) => item.id === playlistId);
+    const ready = offline.tracks.length > 0 && sameOfflinePlaylist(saved, offline) && availableOfflineTracks(offline, downloadIndex).length === offline.tracks.length;
+    const activeBatch = batch?.id === playlistId ? batch : null;
+    const notice = batchNotice?.id === playlistId ? batchNotice.text : null;
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
       <button className="playlist-back" onClick={() => setView({ type: "home" })}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
+      {offline.tracks.length ? <div className="playlist-download-controls">
+        {ready && !activeBatch ? (
+          <button className="playlist-back playlist-download is-ready" onClick={() => setView({ type: "offlinePlaylist", playlistId })}><CircleCheck aria-hidden="true" /> Downloaded · Open offline</button>
+        ) : (
+          <button className="playlist-back playlist-download" disabled={Boolean(batch)} onClick={() => void downloadPlaylist(offline, episodes)}><Download aria-hidden="true" /> {activeBatch ? "Downloading playlist…" : notice ? "Retry playlist download" : "Download playlist"}</button>
+        )}
+        {activeBatch ? <span role="status">{activeBatch.done} of {activeBatch.total} saved</span> : notice ? <span role="status">{notice}</span> : null}
+      </div> : null}
       {episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}
     </section>;
   }
 
-  const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
+  const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
+  const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
     <div className="app-shell">
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={view.type === type ? "active" : ""} aria-current={view.type === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><button onClick={toggle}>{theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light theme" : "Dark theme"}</button><Link href="/admin"><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><button onClick={toggle} aria-label="Toggle theme">{theme === "dark" ? <Sun /> : <Moon />}</button></div></header><div className="content-wrap">{content}</div></main>
-      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={view.type === type ? "active" : ""} aria-current={view.type === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><button onClick={toggle}>{theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light theme" : "Dark theme"}</button><Link href="/admin" prefetch={false}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><button onClick={toggle} aria-label="Toggle theme">{theme === "dark" ? <Sun /> : <Moon />}</button></div></header><div className="content-wrap">{content}</div></main>
+      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
     </div>
   );

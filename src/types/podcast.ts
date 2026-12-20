@@ -79,10 +79,17 @@ export interface DownloadRecord {
   status: "complete";
 }
 
+export interface OfflinePlaylist {
+  id: string;
+  title: string;
+  tracks: Array<Pick<Episode, "id" | "title" | "audioUrl" | "duration">>;
+}
+
 export type PublicView =
   | { type: "home" }
   | { type: "search" }
   | { type: "library" }
   | { type: "downloads" }
+  | { type: "offlinePlaylist"; playlistId: string }
   | { type: "podcast"; podcastId: string }
   | { type: "playlist"; playlistId: string };
