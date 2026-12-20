@@ -39,3 +39,48 @@ it("keeps dates on playlists and lets the admin move an episode within its playl
   expect(JSON.parse(String(patch?.body))).toEqual({ playlistId: "p1", episodeId: "b", direction: "up" });
 });
 
+
+it("shows a failed catalog load and recovers instead of silently displaying an empty list", async () => {
+  const mockFetch = vi.fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ category: [], podcast: [], playlist: [], episode: [] }));
+  vi.stubGlobal("fetch", mockFetch);
+  render(createElement(AdminDashboard, { email: "test@example.invalid" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t load content.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByText("No playlists yet.")).toBeVisible();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(mockFetch).toHaveBeenCalledTimes(2);
+});
+
+it("focuses the edit title, saves metadata without uploading audio, and keeps errors in the editor", async () => {
+  const playlist = { id: "p1", title: "Morning", description: "Morning", status: "published", order: 1, podcastId: "podcast-library" };
+  const episode = { id: "e1", title: "தமிழ் episode", description: "Details", playlistId: "p1", status: "draft", order: 1, audioUrl: "/api/audio/e1?v=old", b2AudioKey: "pod/audio/old.m4a", format: "m4a" };
+  const data = { category: [], podcast: [], playlist: [playlist], episode: [episode] };
+  let saves = 0;
+  const mockFetch = vi.fn(async (_: string, options?: RequestInit) => {
+    if (options?.method === "POST" && ++saves === 1) return Response.json({ error: "Could not save." }, { status: 503 });
+    if (options?.method === "POST") return Response.json({ ok: true });
+    return Response.json(data);
+  });
+  vi.stubGlobal("fetch", mockFetch);
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+  try {
+    render(createElement(AdminDashboard, { email: "test@example.invalid" }));
+    await screen.findByRole("button", { name: "Edit Morning" });
+    fireEvent.click(screen.getByRole("button", { name: "Episodes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit தமிழ் episode" }));
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByLabelText("Audio storage")).toHaveValue("b2");
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Edited தமிழ்" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save.");
+    expect(screen.getByLabelText("Title")).toHaveValue("Edited தமிழ்");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Changes saved.")).toBeVisible();
+    expect(mockFetch.mock.calls.some(([url]) => url.includes("upload"))).toBe(false);
+    const lastSave = mockFetch.mock.calls.filter(([, options]) => options?.method === "POST").at(-1)?.[1];
+    expect(JSON.parse(String(lastSave?.body)).data).toMatchObject({ title: "Edited தமிழ்", b2AudioKey: "pod/audio/old.m4a", audioUrl: "/api/audio/e1?v=old" });
+  } finally { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); }
+});

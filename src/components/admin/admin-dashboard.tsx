@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, Trash2 } from "lucide-react";
+import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
 type Entity = "playlist" | "episode";
 type AudioProvider = "b2" | "cloudinary";
 type EntityItem = Playlist | Episode;
+type Feedback = { text: string; error?: boolean };
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
 
@@ -49,8 +51,13 @@ async function mediaUpload(file: File, kind: "audio" | "image", progress: (value
     xhr.upload.onprogress = (event) => progress(event.lengthComputable ? Math.round((event.loaded / event.total) * 100) : 1);
     xhr.onerror = () => reject(new Error("Upload failed. Check the connection and retry."));
     xhr.onload = () => {
-      const payload = JSON.parse(xhr.responseText || "{}");
-      if (xhr.status >= 200 && xhr.status < 300) resolve(payload); else reject(new Error(payload.error?.message ?? "Cloudinary upload failed."));
+      try {
+        const payload = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
+        else reject(new Error(payload.error?.message ?? "Cloudinary upload failed."));
+      } catch {
+        reject(new Error("Cloudinary returned an unreadable upload response. Try again."));
+      }
     };
     xhr.send(form);
   });
@@ -87,21 +94,40 @@ export function AdminDashboard({ email }: { email: string }) {
   const [reordering, setReordering] = useState(false);
   const [editing, setEditing] = useState<EntityItem | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [libraryFeedback, setLibraryFeedback] = useState<Feedback | null>(null);
+  const [catalogState, setCatalogState] = useState<"loading" | "ready" | "error">("loading");
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadPhase, setUploadPhase] = useState<"cover" | "audio" | "save" | null>(null);
+  const inFlight = useRef(false);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const editingId = editing?.id;
 
-  const load = useCallback(async () => {
-    const response = await fetch("/api/admin/content", { cache: "no-store" });
-    if (response.ok) setData(await response.json());
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/admin/content", { cache: "no-store", signal });
+      if (!response.ok) throw new Error("Catalog unavailable");
+      const latest = await response.json() as AdminData;
+      if (signal?.aborted) return;
+      setData(latest);
+      setCatalogState("ready");
+    } catch {
+      if (!signal?.aborted) setCatalogState("error");
+    }
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/admin/content", { cache: "no-store", signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null)
-      .then((result) => { if (result) setData(result); })
-      .catch(() => undefined);
+    void Promise.resolve().then(() => { if (!controller.signal.aborted) return load(controller.signal); });
     return () => controller.abort();
-  }, []);
+  }, [load]);
+
+  useEffect(() => {
+    if (editingId) titleInput.current?.focus({ preventScroll: true });
+  }, [editingId]);
+
+  function selectEntity(value: Entity) {
+    setEntity(value); setEditing(null); setFeedback(null); setLibraryFeedback(null);
+  }
 
   async function saveContent(payload: { action: "create" | "update" | "delete"; entity: Entity; id?: string; data?: Record<string, unknown> }) {
     const response = await fetch("/api/admin/content", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
@@ -113,7 +139,9 @@ export function AdminDashboard({ email }: { email: string }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
-    setBusy(true); setMessage(""); setUploadProgress(0);
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true); setFeedback(null); setUploadProgress(0);
     try {
       const form = new FormData(formElement);
       const title = String(form.get("title") || "").trim();
@@ -124,9 +152,17 @@ export function AdminDashboard({ email }: { email: string }) {
       const siblingEpisodes = data.episode.filter((item) => item.playlistId === selectedPlaylist?.id);
       const nextOrder = Math.max(0, ...(entity === "episode" ? siblingEpisodes : data.playlist).map((item) => item.order)) + 1;
       const common = { title, description: String(form.get("description") || "").trim() || title, order: editing?.order ?? nextOrder, status: (form.get("status") || "draft") as PublicationStatus };
+      const audio = form.get("audioFile");
+      const hasAudio = audio instanceof File && audio.size > 0;
+      const audioProvider = form.get("audioProvider") === "cloudinary" ? "cloudinary" : "b2";
+      if (entity === "episode" && !hasAudio && !priorEpisode?.audioUrl) throw new Error("Choose an audio file.");
+      if (entity === "episode" && hasAudio && audioProvider === "b2" && audio.size > relayMaxAudioBytes) throw new Error("Backblaze B2 accepts audio files up to 24 MB. Choose a smaller file or select Cloudinary.");
       let coverUrl = editing?.coverUrl || "";
       const cover = form.get("coverFile");
-      if (cover instanceof File && cover.size) coverUrl = String((await mediaUpload(cover, "image", setUploadProgress)).secure_url || "");
+      if (cover instanceof File && cover.size) {
+        setUploadPhase("cover");
+        coverUrl = String((await mediaUpload(cover, "image", setUploadProgress)).secure_url || "");
+      }
       let payload: Record<string, unknown>;
       if (entity === "playlist") {
         const previous = editing as Playlist | null;
@@ -138,9 +174,8 @@ export function AdminDashboard({ email }: { email: string }) {
         let duration = priorEpisode?.duration || 0;
         let fileSize = priorEpisode?.fileSize || 0;
         let format = priorEpisode?.format || "mp3";
-        const audioProvider = String(form.get("audioProvider") || "b2") as AudioProvider;
-        const audio = form.get("audioFile");
-        if (audio instanceof File && audio.size) {
+        if (hasAudio) {
+          setUploadPhase("audio"); setUploadProgress(0);
           const upload = await mediaUpload(audio, "audio", setUploadProgress, audioProvider);
           b2AudioKey = typeof upload.b2AudioKey === "string" ? upload.b2AudioKey : undefined;
           audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
@@ -148,35 +183,47 @@ export function AdminDashboard({ email }: { email: string }) {
         if (!audioUrl) throw new Error("Choose an audio file.");
         payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, ...(b2AudioKey ? { b2AudioKey } : {}), cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
       }
+      setUploadPhase("save");
       await saveContent({ action: editing ? "update" : "create", entity, id: editing?.id, data: payload });
-      setMessage(editing ? "Changes saved." : "Content created."); setEditing(null); formElement.reset();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Save failed."); }
-    finally { setBusy(false); setUploadProgress(0); }
+      setFeedback({ text: editing ? "Changes saved." : "Content created." }); setEditing(null); formElement.reset();
+    } catch (error) { setFeedback({ text: error instanceof Error ? error.message : "Save failed.", error: true }); }
+    finally { inFlight.current = false; setBusy(false); setUploadProgress(0); setUploadPhase(null); }
   }
 
   async function remove(item: EntityItem) {
     if (!window.confirm(`Delete ${item.title}? This cannot be undone.`)) return;
-    try { await saveContent({ action: "delete", entity, id: item.id }); setMessage("Deleted."); } catch (error) { setMessage(error instanceof Error ? error.message : "Delete failed."); }
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setLibraryFeedback(null);
+    try { await saveContent({ action: "delete", entity, id: item.id }); setLibraryFeedback({ text: "Deleted." }); }
+    catch (error) { setLibraryFeedback({ text: error instanceof Error ? error.message : "Delete failed.", error: true }); }
+    finally { inFlight.current = false; setBusy(false); }
   }
 
   async function toggleStatus(item: EntityItem) {
-    try { await saveContent({ action: "update", entity, id: item.id, data: { ...cleanItem(item), status: item.status === "published" ? "draft" : "published" } }); } catch (error) { setMessage(error instanceof Error ? error.message : "Update failed."); }
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setLibraryFeedback(null);
+    try {
+      const publish = item.status !== "published";
+      await saveContent({ action: "update", entity, id: item.id, data: { ...cleanItem(item), status: publish ? "published" : "draft" } });
+      setLibraryFeedback({ text: publish ? "Published." : "Moved to drafts." });
+    } catch (error) { setLibraryFeedback({ text: error instanceof Error ? error.message : "Update failed.", error: true }); }
+    finally { inFlight.current = false; setBusy(false); }
   }
 
   async function logout() { await fetch("/api/auth/session", { method: "DELETE" }); window.location.reload(); }
 
   async function reorder(id: string, direction: "up" | "down") {
-    if (reordering || !activePlaylistId) return;
-    setReordering(true); setMessage("");
+    if (inFlight.current || !activePlaylistId) return;
+    inFlight.current = true; setReordering(true); setLibraryFeedback(null);
     try {
       const response = await fetch("/api/admin/content", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ episodeId: id, playlistId: activePlaylistId, direction }) });
       if (!response.ok) throw new Error("Couldn't change the order. Refresh and try again.");
       await load();
-      setMessage("Song order saved.");
+      setLibraryFeedback({ text: "Song order saved." });
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Couldn't change the order.");
+      setLibraryFeedback({ text: error instanceof Error ? error.message : "Couldn't change the order.", error: true });
     } finally {
-      setReordering(false);
+      inFlight.current = false; setReordering(false);
     }
   }
 
@@ -185,26 +232,38 @@ export function AdminDashboard({ email }: { email: string }) {
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod</strong></Link><nav><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
-      <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><Link href="/"><ArrowLeft /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
+      <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><Link href="/" aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
         <section id="editor" className="admin-section">
           <div className="admin-section-title"><Plus /><div><h2>{editing ? `Edit ${entity}` : `Add ${entity}`}</h2></div></div>
           <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (
-            <button type="button" key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} onClick={() => { setEntity(value); setEditing(null); setMessage(""); }}>{value === "playlist" ? "Playlists" : "Episodes"}</button>
+            <button type="button" key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value === "playlist" ? "Playlists" : "Episodes"}</button>
           ))}</div>
-          <form className="admin-form" onSubmit={(event) => void submit(event)} key={`${entity}-${editing?.id ?? "new"}`}>
+          <form onSubmit={(event) => void submit(event)} key={`${entity}-${editing?.id ?? "new"}`}>
+          <fieldset className="admin-form" disabled={busy || reordering}>
           {entity === "episode" ? <label className="wide">Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId ?? (entity === "episode" ? activePlaylistId : "")} required><option value="" disabled>Select a playlist</option>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
-          <label className="wide">Title<input name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
-          {entity === "episode" ? <label className="wide"><FileAudio /> Audio file<input name="audioFile" type="file" accept="audio/*" required={!editing} /></label> : null}
-          {entity === "episode" ? <label>Audio storage<select name="audioProvider" defaultValue={editing ? (editing as Episode).b2AudioKey ? "b2" : "cloudinary" : "b2"}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option></select></label> : null}
+          <label className="wide">Title<input ref={titleInput} name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
+          {entity === "episode" ? <label className="wide"><span><FileAudio aria-hidden="true" /> {editing ? "Replace audio file (optional)" : "Audio file"}</span><input name="audioFile" type="file" accept="audio/*" aria-describedby="audio-storage-hint" required={!editing} /></label> : null}
+          {entity === "episode" ? <label>Audio storage<select name="audioProvider" aria-describedby="audio-storage-hint" defaultValue={editing ? (editing as Episode).b2AudioKey ? "b2" : "cloudinary" : "b2"}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option></select></label> : null}
+          {entity === "episode" ? <p id="audio-storage-hint" className="admin-field-hint wide">Choose storage for this upload. B2 accepts up to 24 MB. Cover images use Cloudinary.</p> : null}
           {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
           <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>
-          {uploadProgress ? <div className="upload-meter wide"><span style={{ width: `${uploadProgress}%` }} /><strong>{uploadProgress}% uploaded</strong></div> : null}<div className="form-actions wide"><button className="admin-primary" disabled={busy}>{busy ? <Loader2 className="spin" /> : <Save />} {busy ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => setEditing(null)}>Cancel</button> : null}</div>{message ? <p className="form-message wide" role="status">{message}</p> : null}
+          <div className="form-actions wide"><button className="admin-primary" disabled={busy || reordering || (entity === "episode" && !data.playlist.length)}>{busy && uploadPhase ? <Loader2 className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {busy && uploadPhase ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => { setEditing(null); setFeedback(null); }}>Cancel</button> : null}</div>
+          </fieldset>
+          {entity === "episode" && catalogState === "ready" && !data.playlist.length ? <p className="admin-field-hint">Create a playlist before adding audio.</p> : null}
+          {uploadPhase === "cover" || uploadPhase === "audio" ? (
+            <div className="upload-meter" role="progressbar" aria-label={uploadPhase === "audio" ? "Audio upload" : "Cover upload"} aria-valuenow={uploadProgress}><span style={{ width: `${uploadProgress}%` }} /><strong>{uploadPhase === "audio" ? "Audio" : "Cover"} · {uploadProgress}%</strong></div>
+          ) : uploadPhase === "save" ? <p className="admin-field-hint" role="status">Saving details…</p> : null}
+          {feedback ? <p className="form-message" role={feedback.error ? "alert" : "status"}>{feedback.text}</p> : null}
         </form></section>
-        <section id="library" className="admin-section"><div className="admin-section-title"><FolderTree /><div><h2>Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} onClick={() => { setEntity(value); setEditing(null); }}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={reordering} onChange={(e) => setListPlaylistId(e.target.value)}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}<div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{entity === "episode" ? <div className="episode-order-actions">
-          <button type="button" aria-label={`Move ${item.title} up`} disabled={reordering || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
-          <button type="button" aria-label={`Move ${item.title} down`} disabled={reordering || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
-        </div> : null}</div><em className={item.status}>{item.status}</em><button onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button onClick={() => { setEditing(item); document.getElementById("editor")?.scrollIntoView(); }} aria-label="Edit"><Edit3 /></button><button className="danger" onClick={() => void remove(item)} aria-label="Delete"><Trash2 /></button></article>)}</div></section>
+        <section id="library" className="admin-section"><div className="admin-section-title"><FolderTree /><div><h2>Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}{catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
+        {catalogState === "error" ? <div className="admin-load-error"><p role="alert">Couldn’t load content.</p><button type="button" disabled={busy || reordering} onClick={() => { setCatalogState("loading"); void load(); }}>Retry</button></div> : null}
+        {catalogState === "ready" && !items.length ? <p className="admin-field-hint">{entity === "episode" ? "No episodes in this playlist yet." : "No playlists yet."}</p> : null}
+        {libraryFeedback ? <p className="form-message" role={libraryFeedback.error ? "alert" : "status"}>{libraryFeedback.text}</p> : null}
+        <div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{entity === "episode" ? <div className="episode-order-actions">
+          <button type="button" aria-label={`Move ${item.title} up`} disabled={busy || reordering || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
+          <button type="button" aria-label={`Move ${item.title} down`} disabled={busy || reordering || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
+        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering} className="danger" onClick={() => void remove(item)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
       </main>
     </div>
   );
