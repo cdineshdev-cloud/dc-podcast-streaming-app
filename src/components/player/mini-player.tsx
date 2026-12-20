@@ -4,10 +4,13 @@ import { ChevronUp, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Vol
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
+import { usePlaybackScrub } from "./use-playback-scrub";
 
 export function MiniPlayer() {
   const player = usePlayer();
   const progress = usePlayerProgress();
+  const duration = progress.duration || player.current?.duration || 0;
+  const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
   if (!player.current) return null;
   return (
@@ -26,9 +29,9 @@ export function MiniPlayer() {
           <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
         </div>
         <div className="player-progress">
-          <span>{formatTime(progress.currentTime)}</span>
-          <input type="range" min="0" max={progress.duration || player.current.duration || 1} value={Math.min(progress.currentTime, progress.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
-          <span>-{formatTime(Math.max(0, (progress.duration || player.current.duration) - progress.currentTime))}</span>
+          <span>{formatTime(scrub.position)}</span>
+          <input type="range" min="0" {...scrub.inputProps} aria-label="Playback position" />
+          <span>-{formatTime(Math.max(0, duration - scrub.position))}</span>
         </div>
       </div>
       <div className="volume-control">

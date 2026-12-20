@@ -14,7 +14,7 @@ let listRenders = 0;
 function Buttons() {
   const player = usePlayer();
   listRenders++;
-  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.togglePlay()}>Toggle</button><span>{player.current?.title}</span>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
+  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.togglePlay()}>Toggle</button><span>{player.current?.title}</span><output data-testid="loading">{String(player.loading)}</output>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
 }
 
 function Clock() {
@@ -88,4 +88,27 @@ it("can cancel a pending play and surfaces a normal playback failure", async () 
   vi.mocked(audio.play).mockRejectedValueOnce(new DOMException("Playback failed","NotSupportedError"));
   await act(async()=>{fireEvent.click(screen.getByText("Toggle"));});
   expect(screen.getByText(/Couldn’t play/)).toBeVisible();
+});
+
+it("ignores a brief seek wait but still reports sustained buffering", async () => {
+  const audio = await open();
+  await act(async () => { fireEvent.click(screen.getByText("Audio A")); });
+  fireEvent.playing(audio);
+  vi.useFakeTimers();
+  try {
+    const ready = vi.spyOn(audio, "readyState", "get").mockReturnValue(2);
+    fireEvent.waiting(audio);
+    act(() => vi.advanceTimersByTime(150));
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    ready.mockReturnValue(4);
+    fireEvent.seeked(audio);
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    ready.mockReturnValue(2);
+    fireEvent.waiting(audio);
+    act(() => vi.advanceTimersByTime(300));
+    expect(screen.getByTestId("loading")).toHaveTextContent("true");
+    fireEvent.playing(audio);
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+  } finally { vi.useRealTimers(); }
 });

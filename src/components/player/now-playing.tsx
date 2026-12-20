@@ -5,10 +5,13 @@ import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateC
 import { SPEEDS, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
+import { usePlaybackScrub } from "./use-playback-scrub";
 
 export function NowPlaying() {
   const player = usePlayer();
   const progress = usePlayerProgress();
+  const duration = progress.duration || player.current?.duration || 0;
+  const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isOpen = player.expanded && Boolean(player.current);
@@ -35,10 +38,11 @@ export function NowPlaying() {
       <div className="now-playing-body">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
         <div className="now-playing-copy"><h2>{player.current.title}</h2>{player.current.description.trim() !== player.current.title.trim() ? <span>{player.current.description}</span> : null}</div>
-        {player.playbackError ? <p className="episode-download-error" role="status">{player.playbackError}</p> : player.loading ? <p className="admin-field-hint" role="status">Buffering…</p> : null}
+        {player.playbackError ? <p className="episode-download-error" role="status">{player.playbackError}</p> : null}
         <div className="full-progress">
-          <input type="range" min="0" max={progress.duration || player.current.duration || 1} value={Math.min(progress.currentTime, progress.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
-          <div><span>{formatTime(progress.currentTime)}</span><span>-{formatTime(Math.max(0, (progress.duration || player.current.duration) - progress.currentTime))}</span></div>
+          <p className="player-buffer-status" role="status">{player.loading && !player.playbackError ? "Buffering…" : ""}</p>
+          <input type="range" min="0" {...scrub.inputProps} aria-label="Playback position" />
+          <div><span>{formatTime(scrub.position)}</span><span>-{formatTime(Math.max(0, duration - scrub.position))}</span></div>
         </div>
         <div className="full-controls">
           <button onClick={() => void player.previous()} aria-label="Previous episode"><SkipBack /></button>
@@ -51,7 +55,7 @@ export function NowPlaying() {
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
           <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
           <button className={player.repeat ? "active" : ""} aria-pressed={player.repeat} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
-          <button disabled={downloaded || Boolean(player.downloadProgress[player.current.id])} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : player.downloadProgress[player.current.id] ? "Downloading…" : "Download"}</button>
+          <button title={downloaded ? undefined : "Download once to listen offline without streaming."} disabled={downloaded || Boolean(player.downloadProgress[player.current.id])} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : player.downloadProgress[player.current.id] ? "Downloading…" : "Download"}</button>
         </div>
         {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">

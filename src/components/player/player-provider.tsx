@@ -60,6 +60,12 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const queueRef = useRef<Episode[]>([]);
   const wantsPlay = useRef(false);
   const source = useRef<{ episode: Episode; url: string; object: boolean; seek: number | null } | null>(null);
+  const waitingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearWaiting = useCallback(() => {
+    if (waitingRef.current !== null) clearTimeout(waitingRef.current);
+    waitingRef.current = null;
+  }, []);
+  useEffect(() => clearWaiting, [clearWaiting]);
   const sleepRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSavedRef = useRef<number>(0);
   const [current, setCurrent] = useState<Episode | null>(null);
@@ -124,6 +130,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   const loadEpisode = useCallback(async (episode: Episode) => {
     const audio = audioRef.current;
     if (!audio) return;
+    clearWaiting();
     const token = ++generation.current;
     pendingLoad.current = token;
     ++playCommand.current;
@@ -169,7 +176,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       setPlaying(false); setLoading(false);
       setPlaybackError("Couldn’t open this episode. Tap Play to retry.");
     }
-  }, [journal, requestPlay]);
+  }, [clearWaiting, journal, requestPlay]);
 
   const setPlayback = useCallback(async (play: boolean) => {
     const audio = audioRef.current;
@@ -214,7 +221,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     if (audio.readyState < 1) {
       active.seek = target;
       setCurrentTime(Math.floor(target));
-    } else if (audio.currentSrc === active.url) audio.currentTime = target;
+    } else if (audio.currentSrc === active.url) {
+      audio.currentTime = target;
+      setCurrentTime(Math.floor(target));
+    }
   }, []);
 
   const skip = useCallback((delta: number) => seek((source.current?.seek ?? audioRef.current?.currentTime ?? 0) + delta), [seek]);
@@ -366,14 +376,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         onPlaying={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
           if (!wantsPlay.current) { audio.pause(); return; }
+          clearWaiting();
           setPlaying(true);
           setLoading(false);
         }}
         onWaiting={({ currentTarget: audio }) => {
-          if (audio.currentSrc === source.current?.url && wantsPlay.current) setLoading(true);
+          const active = source.current;
+          if (!active || audio.currentSrc !== active.url || !wantsPlay.current || waitingRef.current !== null) return;
+          waitingRef.current = setTimeout(() => {
+            waitingRef.current = null;
+            if (source.current === active && wantsPlay.current && audio.readyState < 3) setLoading(true);
+          }, 300);
+        }}
+        onCanPlay={({ currentTarget: audio }) => {
+          if (audio.currentSrc === source.current?.url) clearWaiting();
         }}
         onPause={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url || !audio.paused) return;
+          clearWaiting();
           wantsPlay.current = false;
           setPlaying(false); setLoading(false);
           if (!audio.ended) journal(audio);
@@ -389,12 +409,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }}
         onTimeUpdate={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
+          if (audio.seeking) return;
           const time = audio.currentTime;
           setCurrentTime(Math.floor(time));
           if (Math.abs(time - lastSavedRef.current) >= 5) journal(audio);
         }}
         onSeeked={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
+          if (audio.readyState >= 3) { clearWaiting(); setLoading(false); }
           setCurrentTime(Math.floor(audio.currentTime));
           journal(audio);
         }}

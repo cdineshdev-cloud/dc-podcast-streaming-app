@@ -680,3 +680,7 @@ fieldset.admin-form { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   .admin-main > header { flex-wrap:wrap; gap:10px; }
   .admin-header-actions { margin-inline-start:auto; }
 }
+
+.full-progress { position: relative; }
+.player-buffer-status { position: absolute; bottom: 100%; inset-inline: 0; margin: 0; line-height: 16px; font-size: 12px; text-align: center; color: var(--muted); pointer-events: none; }
+input[aria-label="Playback position"] { touch-action: pan-y; }

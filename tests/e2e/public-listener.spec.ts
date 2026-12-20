@@ -19,9 +19,10 @@ test("a listener can search published titles and recover from an empty result", 
   await expect(page.getByRole("heading", { name: "Search everything" })).toBeVisible();
 });
 
-test("Now Playing is keyboard-dismissable and fits the listener viewport", async ({ page }, testInfo) => {
+test("Now Playing scrubs offline, closes by keyboard and fits the listener viewport", async ({ page }, testInfo) => {
+  test.setTimeout(75_000);
   await page.route("**/pod-qa-tone.wav", async (route) => {
-    const data = Buffer.alloc(44 + 8000 * 2 * 4);
+    const data = Buffer.alloc(44 + 8000 * 2 * 40);
     data.write("RIFF"); data.writeUInt32LE(data.length - 8, 4); data.write("WAVEfmt ", 8);
     data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(1, 22);
     data.writeUInt32LE(8000, 24); data.writeUInt32LE(16000, 28);
@@ -46,7 +47,7 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
       request.onsuccess = () => {
         const db = request.result;
         const tx = db.transaction("downloads", "readwrite");
-        tx.objectStore("downloads").put({ episodeId: "qa-tone", title, audioUrl, downloadedAt: new Date(0).toISOString(), size: 64044, status: "complete" });
+        tx.objectStore("downloads").put({ episodeId: "qa-tone", title, audioUrl, downloadedAt: new Date(0).toISOString(), size: 640044, status: "complete" });
         tx.oncomplete = () => { db.close(); resolve(); };
         tx.onerror = () => { db.close(); reject(tx.error); };
       };
@@ -54,6 +55,7 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   }, title);
   await page.reload();
   await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByText("Please download and listen. Bandwidth poirum 😕", { exact: true })).toBeVisible();
   await page.locator(".topbar-actions").getByRole("button", { name: "Choose theme" }).click();
   const themes = page.getByRole("dialog", { name: "Choose theme" });
   await themes.getByRole("button", { name: "Dusk", exact: true }).click();
@@ -70,6 +72,36 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   await expect(dialog.locator(".cover-hero")).toHaveCSS("border-radius", "50%");
   await expect(dialog.getByRole("slider", { name: "Playback position" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close Now Playing" })).toBeFocused();
+  const slider = dialog.getByRole("slider", { name: "Playback position" });
+  await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentSrc.startsWith("blob:") && audio.duration >= 40 && !audio.paused)).toBe(true);
+  await page.context().setOffline(true);
+  await slider.scrollIntoViewIfNeeded();
+  const box = (await slider.boundingBox())!;
+  const startX = Math.round(box.x + box.width * .15);
+  const endX = Math.round(box.x + box.width * .75);
+  const y = Math.round(box.y + box.height / 2);
+  const before = await page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime);
+  const mobile = testInfo.project.name === "mobile-chromium";
+  const cdp = mobile ? await page.context().newCDPSession(page) : null;
+  if (cdp) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: startX, y }] });
+    for (let i = 1; i <= 6; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: Math.round(startX + (endX - startX) * i / 6), y }] });
+  } else {
+    await page.mouse.move(startX, y);
+    await page.mouse.down();
+    await page.mouse.move(endX, y, { steps: 6 });
+  }
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(22);
+  expect(await page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeLessThan(before + 4);
+  await expect(dialog.getByText("Buffering…", { exact: true })).toHaveCount(0);
+  if (cdp) await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  else await page.mouse.up();
+  await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(22);
+  await page.context().setOffline(false);
+  const beforeKey = Number(await slider.inputValue());
+  await slider.press("ArrowRight");
+  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(beforeKey);
+
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await dialog.getByRole("button", { name: "Like", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Like", exact: true })).toHaveAttribute("aria-pressed", "true");
