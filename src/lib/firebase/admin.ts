@@ -1,6 +1,7 @@
 import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { initializeFirestore, type Firestore } from "firebase-admin/firestore";
+import { hasAdminEmail } from "@/lib/admin-email-allowlist";
 
 function serviceAccount() {
   const encoded = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
@@ -22,9 +23,5 @@ export function getFirebaseAdmin() {
 
 export function isAllowedAdmin(email?: string | null, customClaim?: unknown): boolean {
   if (customClaim === true) return true;
-  const allowed = (process.env.ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((value) => value.trim().toLowerCase())
-    .filter(Boolean);
-  return Boolean(email && allowed.includes(email.toLowerCase()));
+  return Boolean(email && hasAdminEmail(email));
 }

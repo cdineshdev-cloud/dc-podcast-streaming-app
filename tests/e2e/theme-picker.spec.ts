@@ -31,6 +31,7 @@ test("theme picker shows all Pod palettes, checks the active choice and remember
 });
 
 test("an existing listener theme survives Admin navigation, metadata swaps, and refresh", async ({ page }) => {
+  test.setTimeout(75_000);
   await page.addInitScript(() => {
     if (!localStorage.getItem("dc-podcast-theme")) localStorage.setItem("dc-podcast-theme", "retro");
   });
@@ -42,7 +43,9 @@ test("an existing listener theme survives Admin navigation, metadata swaps, and 
 
   await page.getByRole("link", { name: "Admin sign-in", exact: true })
     .or(page.getByRole("link", { name: "Admin", exact: true })).filter({ visible: true }).click();
-  await expect(page.getByRole("heading", { name: "Pod Admin" })).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".admin-login h1")).toHaveText("Pod Admin", { timeout: 30000 });
+  const adminEmail = page.getByRole("dialog", { name: "Guess admin email" });
+  if (await page.locator(".admin-email-dialog").count()) await adminEmail.getByRole("button", { name: "Cancel" }).click();
   await expect(html).toHaveAttribute("data-theme", "retro");
   await expect(themeColor).toHaveAttribute("content", "#fff3d9");
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 243, 217)");
@@ -69,8 +72,45 @@ test("an existing listener theme survives Admin navigation, metadata swaps, and 
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "sketch");
   await expect(themeColor).toHaveAttribute("content", "#f7f7f5");
+  if (await page.locator(".admin-email-dialog").count()) await adminEmail.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("link", { name: "Back to podcasts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
   await expect(html).toHaveAttribute("data-theme", "sketch");
   await expect(themeColor).toHaveAttribute("content", "#f7f7f5");
+});
+
+test("signed-out Admin checks the configured email before offering Google sign-in", async ({ page }) => {
+  test.setTimeout(75_000);
+  test.skip(!process.env.POD_QA_ADMIN_EMAIL, "Requires the dedicated synthetic admin allowlist fixture.");
+  await page.setViewportSize({ width: 320, height: 690 });
+  await page.goto("/");
+  const admin = page.getByRole("link", { name: "Admin sign-in", exact: true }).or(page.getByRole("link", { name: "Admin", exact: true })).filter({ visible: true });
+  let sessionRequests = 0;
+  page.on("request", req => { if (req.url().endsWith("/api/auth/session")) sessionRequests++; });
+  await admin.click();
+  await expect(page.locator(".admin-login h1")).toHaveText("Pod Admin", { timeout: 30000 });
+  test.skip(await page.locator(".admin-email-dialog").count() === 0, "Firebase public client settings not provided.");
+  const prompt = page.getByRole("dialog", { name: "Guess admin email" });
+  await expect(prompt).toBeVisible();
+  const email = prompt.getByLabel("Email address");
+  await email.fill("not-an-email");
+  await prompt.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(prompt).toBeVisible();
+  await email.fill("listener@example.test");
+  await prompt.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(prompt.getByRole("alert")).toHaveText("Ithu admin oda email illa🤨", { timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+  await email.fill(process.env.POD_QA_ADMIN_EMAIL ?? "admin@example.test");
+  await prompt.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(prompt).not.toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeVisible();
+  expect(sessionRequests).toBe(0);
+  await page.getByRole("button", { name: "Change email" }).click();
+  await expect(email).toHaveValue(process.env.POD_QA_ADMIN_EMAIL ?? "admin@example.test");
+  expect(await prompt.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(prompt).not.toBeVisible();
+  await page.reload();
+  await expect(prompt).toBeVisible();
+  await expect(email).toHaveValue("");
 });

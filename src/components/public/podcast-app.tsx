@@ -131,6 +131,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
+        <p className="home-playlists-tip">download pannitu kealunga bandwidth poirum 🥺</p>
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
@@ -153,7 +154,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
 
   function renderDownloads() {
     const playlists = offlinePlaylists.map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).length })).filter(({ count }) => count > 0);
-    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p><small>Please download and listen. Bandwidth poirum 😕</small></p></div>
+    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div>
       {playlists.length ? <Section title="Downloaded playlists"><div className="downloaded-playlists">{playlists.map(({ playlist, count }) => (
         <button key={playlist.id} className="downloaded-playlist" onClick={() => setView({ type: "offlinePlaylist", playlistId: playlist.id })} aria-label={`Open offline playlist ${playlist.title}`}>
           <Download aria-hidden="true" /><span><strong>{playlist.title}</strong><small>{count < playlist.tracks.length ? `${count} of ${playlist.tracks.length} saved` : `${count} episode${count === 1 ? "" : "s"} saved`}</small></span>

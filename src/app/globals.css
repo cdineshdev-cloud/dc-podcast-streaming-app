@@ -684,3 +684,15 @@ fieldset.admin-form { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .full-progress { position: relative; }
 .player-buffer-status { position: absolute; bottom: 100%; inset-inline: 0; margin: 0; line-height: 16px; font-size: 12px; text-align: center; color: var(--muted); pointer-events: none; }
 input[aria-label="Playback position"] { touch-action: pan-y; }
+
+.home-playlists .section-heading .home-playlists-tip { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.admin-email-dialog { margin: auto; padding: 18px; width: min(360px, calc(100% - 24px)); max-height: calc(100dvh - 32px); border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.admin-email-dialog::backdrop { background: #0007; }
+.admin-email-dialog h2 { margin: 0; font-size: 20px; }
+.admin-email-dialog p { margin: 6px 0 14px; font-size: 13px; }
+.admin-email-dialog label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 650; }
+.admin-email-dialog input { width: 100%; min-height: 44px; padding: 8px 10px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; font-size: 16px; }
+.admin-email-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.admin-email-dialog .admin-email-actions { justify-content: flex-end; margin-top: 14px; }
+.admin-email-actions button { min-height: 44px; }
+.admin-email-actions .admin-secondary { padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--text); cursor: pointer; }

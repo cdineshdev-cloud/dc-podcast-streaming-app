@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 test("home shows the playlist grid without demo content or a listener login", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await expect(page.getByText("download pannitu kealunga bandwidth poirum 🥺", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ideas that stay with you." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(0);
 });
@@ -55,7 +56,7 @@ test("Now Playing scrubs offline, closes by keyboard and fits the listener viewp
   }, title);
   await page.reload();
   await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
-  await expect(page.getByText("Please download and listen. Bandwidth poirum 😕", { exact: true })).toBeVisible();
+
   await page.locator(".topbar-actions").getByRole("button", { name: "Choose theme" }).click();
   const themes = page.getByRole("dialog", { name: "Choose theme" });
   await themes.getByRole("button", { name: "Dusk", exact: true }).click();
