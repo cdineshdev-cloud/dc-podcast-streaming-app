@@ -1,4 +1,6 @@
 export const maxAudioBytes = 100 * 1024 * 1024;
+export const b2Region = "us-east-005";
+export const b2Bucket = "dc-pod-audio";
 const mimeTypes: Record<string, string> = {
   mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", ogg: "audio/ogg",
   opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac", webm: "audio/webm",
@@ -17,3 +19,4 @@ export function b2AudioPath(episodeId: string, key: string) {
   const revision = key.slice("pod/audio/".length, "pod/audio/".length + 36);
   return `/api/audio/${episodeId}?v=${revision}`;
 }
+

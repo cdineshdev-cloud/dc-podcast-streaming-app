@@ -1,4 +1,4 @@
-import { b2Host } from "@/lib/b2-audio-format";
+import { b2Host, b2Region } from "@/lib/b2-audio-format";
 import { NextRequest, NextResponse } from "next/server";
 
 function getFirebaseAuthOrigin() {
@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const firebaseAuthOrigin = getFirebaseAuthOrigin();
-  const b2 = b2Host(process.env.B2_AUDIO_REGION);
+  const b2 = b2Host(b2Region);
   const audioStorage = b2 ? ` ${b2}` : "";
   const csp = [
     "default-src 'self'",
@@ -40,3 +40,4 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [{ source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
 };
+

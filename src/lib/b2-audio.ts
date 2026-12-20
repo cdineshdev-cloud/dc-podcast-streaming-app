@@ -2,19 +2,17 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { audioKeyPattern, audioType, b2Host, maxAudioBytes } from "./b2-audio-format";
+import { audioKeyPattern, audioType, b2Bucket, b2Host, b2Region, maxAudioBytes } from "./b2-audio-format";
 
-export const uploadToB2 = () => process.env.POD_AUDIO_PROVIDER === "b2";
+export const uploadToB2 = () => Boolean(process.env.B2_AUDIO_KEY_ID?.trim() && process.env.B2_AUDIO_APPLICATION_KEY?.trim());
 let client: S3Client | undefined;
 function storage() {
-  const region = process.env.B2_AUDIO_REGION?.trim();
-  const endpoint = b2Host(region);
-  const Bucket = process.env.B2_AUDIO_BUCKET?.trim();
+  const endpoint = b2Host(b2Region);
   const accessKeyId = process.env.B2_AUDIO_KEY_ID?.trim();
   const secretAccessKey = process.env.B2_AUDIO_APPLICATION_KEY?.trim();
-  if (!region || !endpoint || !Bucket || !/^[a-zA-Z0-9-]{6,63}$/.test(Bucket) || !accessKeyId || !secretAccessKey) throw new Error("B2 audio storage is not configured.");
-  client ??= new S3Client({ region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
-  return { client, Bucket };
+  if (!endpoint || !accessKeyId || !secretAccessKey) throw new Error("B2 audio storage is not configured.");
+  client ??= new S3Client({ region: b2Region, endpoint, forcePathStyle: true, credentials: { accessKeyId, secretAccessKey }, requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED" });
+  return { client, Bucket: b2Bucket };
 }
 
 export async function signAudioUpload(filename: string, size: number) {
@@ -87,3 +85,4 @@ export async function cleanB2Blocks(job: string, blocks: Array<{ index: number; 
   const outcomes = await Promise.allSettled(blocks.map(({index, version}) => client.send(new DeleteObjectCommand({ Bucket, Key: `pod/staging/${job}/${index}`, VersionId: version }))));
   return outcomes.every(x => x.status === "fulfilled");
 }
+
