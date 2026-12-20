@@ -15,7 +15,7 @@ async function cloudinaryUpload(file: File, kind: "audio" | "image", progress: (
   const signature = await signatureResponse.json();
   if (!signatureResponse.ok) throw new Error(signature.error ?? "Could not authorize upload.");
   const form = new FormData();
-  for (const key of ["timestamp", "folder", "public_id", "signature", "apiKey"] as const) form.append(key === "apiKey" ? "api_key" : key, String(signature[key]));
+  for (const key of ["timestamp", "folder", "public_id", "overwrite", "unique_filename", "signature", "apiKey"] as const) form.append(key === "apiKey" ? "api_key" : key, String(signature[key]));
   form.append("file", file);
   return new Promise<Record<string, unknown>>((resolve, reject) => {
     const xhr = new XMLHttpRequest();

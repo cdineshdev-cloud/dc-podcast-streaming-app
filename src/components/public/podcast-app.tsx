@@ -42,7 +42,18 @@ export function PodcastApp() {
 
   const recentEpisodes = useMemo(() => [...catalog.episodes].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 6), [catalog.episodes]);
   const likedEpisodes = useMemo(() => catalog.episodes.filter((episode) => player.states[episode.id]?.reaction === "like"), [catalog.episodes, player.states]);
-  const downloadedEpisodes = useMemo(() => catalog.episodes.filter((episode) => player.downloads.some((item) => item.episodeId === episode.id)), [catalog.episodes, player.downloads]);
+  const downloadedEpisodes = useMemo(() => {
+    const byId = new Map(catalog.episodes.map((episode) => [episode.id, episode]));
+    return player.downloads.map((download) => {
+      const episode = byId.get(download.episodeId);
+      return episode ? { ...episode, audioUrl: download.audioUrl } : {
+        id: download.episodeId, podcastId: "", playlistId: "", title: download.title,
+        description: "Downloaded for offline listening.", audioUrl: download.audioUrl,
+        duration: 0, episodeNumber: 0, order: 0, publishedAt: download.downloadedAt,
+        status: "published" as const,
+      };
+    });
+  }, [catalog.episodes, player.downloads]);
   const recentlyPlayed = useMemo(() => catalog.episodes.filter((episode) => player.states[episode.id]?.lastPlayedAt).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")).slice(0, 8), [catalog.episodes, player.states]);
 
   const openEpisodeSearch = useMemo(() => {

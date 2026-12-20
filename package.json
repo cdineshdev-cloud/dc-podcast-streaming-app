@@ -13,7 +13,10 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "build:workers": "opennextjs-cloudflare build",
+    "preview:workers": "opennextjs-cloudflare preview",
+    "deploy:workers": "opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "cloudinary": "^2.12.0",
@@ -25,7 +28,8 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@opennextjs/cloudflare": "1.21.2"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
@@ -36,12 +40,18 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "^10",
+    "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "jsdom": "^31.3.0",
     "sharp": "^0.35.6",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "4.176.0"
+  },
+  "overrides": {
+    "@node-minify/terser": {
+      "terser": "5.51.3"
+    }
   }
 }

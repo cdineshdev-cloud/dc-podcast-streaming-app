@@ -13,7 +13,7 @@ export async function getAdminSession(): Promise<AdminSession | null> {
     const token = (await cookies()).get(SESSION_COOKIE)?.value;
     if (!token) return null;
     const decoded = await getFirebaseAdmin().auth.verifySessionCookie(token, true);
-    if (!isAllowedAdmin(decoded.email, decoded.admin)) return null;
+    if (!isAllowedAdmin(decoded.email_verified === true ? decoded.email : undefined, decoded.admin)) return null;
     return { uid: decoded.uid, email: decoded.email ?? "Administrator" };
   } catch {
     return null;

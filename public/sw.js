@@ -1,33 +1,52 @@
-const SHELL_CACHE = "dc-podcast-shell-v1";
+const SHELL_CACHE = "dc-podcast-shell-v2";
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
+const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(["/"])));
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    const response = await fetch("/", { cache: "reload", credentials: "omit" });
+    if (!response.ok || response.redirected) throw new Error("Public shell unavailable.");
+    const html = await response.clone().text();
+    const assets = new Set();
+    for (const [, value] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+      const url = new URL(value, self.location.origin);
+      if (url.origin === self.location.origin && staticAsset(url.pathname)) assets.add(url.href);
+    }
+    await cache.addAll([...assets]);
+    await cache.put("/", response);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("dc-podcast-shell-") && key !== SHELL_CACHE).map((key) => caches.delete(key)))));
-  self.clients.claim();
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith("dc-podcast-shell-") && key !== SHELL_CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/") || request.headers.has("range")) return;
-  if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
-      const clone = response.clone();
-      caches.open(SHELL_CACHE).then((cache) => cache.put(request, clone));
-      return response;
-    }).catch(async () => (await caches.match(request)) || (await caches.match("/"))));
+  if (request.method !== "GET" || url.origin !== self.location.origin || request.headers.has("range")) return;
+  if (request.mode === "navigate" && url.pathname === "/" && !url.search) {
+    event.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      return (await cache.match("/")) || Response.error();
+    }));
     return;
   }
-  if (STATIC_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
-    event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      const clone = response.clone();
-      caches.open(SHELL_CACHE).then((cache) => cache.put(request, clone));
+  if (staticAsset(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone()).catch(() => {});
       return response;
-    })));
+    })());
   }
 });

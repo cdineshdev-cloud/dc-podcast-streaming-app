@@ -1,6 +1,6 @@
 import { cert, getApp, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import { initializeFirestore, type Firestore } from "firebase-admin/firestore";
 
 function serviceAccount() {
   const encoded = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64;
@@ -13,10 +13,11 @@ function serviceAccount() {
 }
 
 let adminApp: App | undefined;
+let firestore: Firestore | undefined;
 
 export function getFirebaseAdmin() {
   adminApp = adminApp ?? (getApps().length ? getApp() : initializeApp({ credential: cert(serviceAccount()) }));
-  return { app: adminApp, auth: getAuth(adminApp), firestore: getFirestore(adminApp) };
+  return { app: adminApp, auth: getAuth(adminApp), firestore: (firestore ??= initializeFirestore(adminApp, { preferRest: true })) };
 }
 
 export function isAllowedAdmin(email?: string | null, customClaim?: unknown): boolean {
