@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
-import { signAudioUpload, uploadToB2 } from "@/lib/b2-audio";
+import { uploadToB2 } from "@/lib/b2-audio";
 
 import { getCloudinary } from "@/lib/cloudinary";
 
@@ -15,8 +15,8 @@ export async function POST(request: Request) {
     const current = windows.get(admin.uid);
     if (current && current.reset > now && current.count >= 30) return NextResponse.json({ error: "Upload limit reached. Try again shortly." }, { status: 429 });
     windows.set(admin.uid, current && current.reset > now ? { ...current, count: current.count + 1 } : { count: 1, reset: now + 60_000 });
-    const { kind, filename, size } = schema.parse(await request.json());
-    if (kind === "audio" && uploadToB2()) return NextResponse.json(await signAudioUpload(filename, size ?? 0), { headers: { "Cache-Control": "no-store" } });
+    const { kind, filename } = schema.parse(await request.json());
+    if (kind === "audio" && uploadToB2()) return NextResponse.json({ provider: "b2-relay" }, { headers: { "Cache-Control": "no-store" } });
     const cloudinary = getCloudinary();
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = kind === "audio" ? "dc-podcast-studio/audio" : "dc-podcast-studio/covers";

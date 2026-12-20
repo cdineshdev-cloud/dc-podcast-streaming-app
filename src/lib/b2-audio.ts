@@ -51,3 +51,39 @@ export async function removeB2Audio(Key: string) {
   if (!versionId) throw new Error("Cannot confirm the Backblaze file version for deletion.");
   await client.send(new DeleteObjectCommand({ Bucket, Key, VersionId: versionId }));
 }
+
+export async function saveB2Block(job: string, index: number, data: Uint8Array) {
+  const { client, Bucket } = storage();
+  const Key = `pod/staging/${job}/${index}`;
+  const result = await client.send(new PutObjectCommand({ Bucket, Key, Body: data, ContentLength: data.length, ContentType: "application/octet-stream" }));
+  if (!result.VersionId) throw new Error("Backblaze did not identify the upload block.");
+  return result.VersionId;
+}
+
+export async function assembleB2Audio(
+  job: string, key: string, size: number,
+  blocks: Array<{ index: number; size: number; version: string }>,
+) {
+  const format = audioType(key);
+  if (!format || !audioKeyPattern.test(key)) throw new Error("Invalid audio destination.");
+  const { client, Bucket } = storage();
+  const body = Buffer.alloc(size);
+  let offset = 0;
+  for (const block of blocks) {
+    const Key = `pod/staging/${job}/${block.index}`;
+    const result = await client.send(new GetObjectCommand({ Bucket, Key, VersionId: block.version }));
+    const bytes = await result.Body?.transformToByteArray();
+    if (!bytes || bytes.length !== block.size || offset + bytes.length > size) throw new Error("Upload block length does not match.");
+    body.set(bytes, offset);
+    offset += bytes.length;
+  }
+  if (offset !== size) throw new Error("Audio upload is incomplete.");
+  await client.send(new PutObjectCommand({ Bucket, Key: key, Body: body, ContentLength: size, ContentType: format.contentType }));
+  return format;
+}
+
+export async function cleanB2Blocks(job: string, blocks: Array<{ index: number; version: string }>) {
+  const { client, Bucket } = storage();
+  const outcomes = await Promise.allSettled(blocks.map(({index, version}) => client.send(new DeleteObjectCommand({ Bucket, Key: `pod/staging/${job}/${index}`, VersionId: version }))));
+  return outcomes.every(x => x.status === "fulfilled");
+}
