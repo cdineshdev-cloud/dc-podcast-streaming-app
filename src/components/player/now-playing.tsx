@@ -19,7 +19,7 @@ export function NowPlaying() {
       </header>
       <div className="now-playing-body">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
-        <div className="now-playing-copy"><p>DC Podcast Studio</p><h2>{player.current.title}</h2><span>{player.current.description}</span></div>
+        <div className="now-playing-copy"><p>Pod</p><h2>{player.current.title}</h2><span>{player.current.description}</span></div>
         <div className="full-progress">
           <input type="range" min="0" max={player.duration || player.current.duration || 1} value={Math.min(player.currentTime, player.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
           <div><span>{formatTime(player.currentTime)}</span><span>-{formatTime(Math.max(0, (player.duration || player.current.duration) - player.currentTime))}</span></div>

@@ -15,11 +15,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "DC Podcast Studio", template: "%s · DC Podcast Studio" },
+  title: { default: "Pod", template: "%s · Pod" },
   description: "A private-admin, public-listener podcast streaming PWA for cybersecurity, finance and thinking.",
-  applicationName: "DC Podcast Studio",
+  applicationName: "Pod",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "DC Podcasts" },
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Pod" },
 };
 
 export const viewport: Viewport = { themeColor: "#090c0a", colorScheme: "dark light", width: "device-width", initialScale: 1, viewportFit: "cover" };

@@ -186,7 +186,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!current || !("mediaSession" in navigator)) return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "DC Podcast Studio", album: current.description, artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.description, artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
     const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
       ["play", () => void audioRef.current?.play()],
       ["pause", () => audioRef.current?.pause()],

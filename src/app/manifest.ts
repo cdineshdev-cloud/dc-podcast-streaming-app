@@ -3,8 +3,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "DC Podcast Studio",
-    short_name: "DC Podcasts",
+    name: "Pod",
+    short_name: "Pod",
     description: "Learn cybersecurity, finance and thinking through long-form podcasts.",
     start_url: "/",
     scope: "/",

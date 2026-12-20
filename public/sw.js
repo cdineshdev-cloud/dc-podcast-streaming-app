@@ -1,4 +1,4 @@
-const SHELL_CACHE = "dc-podcast-shell-v3";
+const SHELL_CACHE = "dc-podcast-shell-v4";
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
 const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 

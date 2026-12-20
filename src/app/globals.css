@@ -356,3 +356,46 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
 .admin-list .episode-order-actions { display: flex; gap: 6px; margin-top: 5px; }
 .episode-order-actions button { width: 44px; min-height: 44px; display: grid; place-items: center; }
 .episode-order-actions button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Pod: simple playlist tiles and consistent, accessible controls. */
+.topbar-actions > button,
+.mobile-brand,
+.mobile-nav button {
+  min-height: 44px;
+}
+.home-card-grid .catalog-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+.home-card-grid .catalog-card-copy strong { line-height: 1.3; }
+.home-card-grid .catalog-card:active { background: var(--surface-2); }
+@media (hover: hover) and (pointer: fine) {
+  .home-card-grid .catalog-card:hover { border-color: var(--accent); }
+}
+
+.admin-header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.admin-header-actions a, .mobile-admin-signout {
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+  text-decoration: none;
+}
+.admin-header-actions a { display: inline-flex; }
+.mobile-admin-signout { display: none; width: 44px; cursor: pointer; }
+.admin-header-actions a:hover, .mobile-admin-signout:hover { background: var(--surface-2); }
+.admin-form details { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.admin-form details summary { cursor: pointer; }
+.admin-form details[open] label { margin-top: 12px; }
+.admin-list-filter select { min-height: 44px; }
+.admin-list article > button, .episode-order-actions button, .entity-tabs button { min-height: 44px; }
+@media (max-width: 680px) {
+  .admin-header-actions a { font-size: 0; width: 44px; justify-content: center; padding-inline: 0; }
+  .mobile-admin-signout { display: inline-grid; place-items: center; padding-inline: 0; }
+  .admin-main h1 { font-size: clamp(29px, 8vw, 38px); }
+}
