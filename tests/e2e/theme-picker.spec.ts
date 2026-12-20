@@ -14,6 +14,8 @@ test("theme picker shows all Pod palettes, checks the active choice and remember
     await expect(picker.locator('button[aria-pressed="true"]')).toHaveCount(1);
     await expect(page.locator("html")).toHaveAttribute("data-theme", id);
     await expect(page.locator("body")).toHaveCSS("background-color", background);
+    const chromeColor = await page.locator('meta[name="theme-color"]').getAttribute("content");
+    expect(chromeColor).toBe(await page.locator("html").evaluate(el => getComputedStyle(el).getPropertyValue("--bg").trim()));
     expect(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
   if (testInfo.project.name === "mobile-chromium") await page.screenshot({ path: testInfo.outputPath("pod-theme-picker.png"), animations: "disabled" });
@@ -22,6 +24,8 @@ test("theme picker shows all Pod palettes, checks the active choice and remember
   await expect(trigger).toBeFocused();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "retro");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#fff3d9");
   await page.goto("/admin");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "retro");
+  await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute("content", "#fff3d9");
 });

@@ -3,13 +3,13 @@ import { devices, expect, test } from "@playwright/test";
 test("Pod serves installable standalone metadata and correctly sized branded icons", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/icons/apple-touch-icon.png");
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/icons/apple-touch-icon.png?v=2");
   const response = await request.get("/manifest.webmanifest");
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
   expect(manifest).toMatchObject({ name: "Pod", id: "/", scope: "/", start_url: "/", display: "standalone" });
   expect(manifest.icons).toEqual(expect.arrayContaining([expect.objectContaining({ sizes: "512x512", purpose: "maskable" })]));
-  const sizes = [...manifest.icons, { src: "/icons/apple-touch-icon.png", sizes: "180x180" }];
+  const sizes = [...manifest.icons, { src: "/icons/apple-touch-icon.png?v=2", sizes: "180x180" }];
   for (const icon of sizes) {
     const image = await request.get(icon.src);
     expect(image.ok()).toBe(true);

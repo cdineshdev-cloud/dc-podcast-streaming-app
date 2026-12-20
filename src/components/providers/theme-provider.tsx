@@ -27,17 +27,24 @@ function currentTheme() {
   catch { return transientTheme; }
 }
 
+function applyTheme(theme: PodTheme) {
+  const root = document.documentElement;
+  root.dataset.theme = theme;
+  const bar = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (bar) bar.content = getComputedStyle(root).getPropertyValue("--bg").trim() || "#090c0a";
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const theme = useSyncExternalStore(subscribe, currentTheme, () => "dark" as const);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    applyTheme(theme);
   }, [theme]);
   const value = useMemo(() => ({
     theme,
     setTheme: (next: PodTheme) => {
       transientTheme = next;
       try { window.localStorage.setItem(key, next); } catch { /* still apply for this session */ }
-      document.documentElement.dataset.theme = next;
+      applyTheme(next);
       window.dispatchEvent(new Event(key));
     },
   }), [theme]);
