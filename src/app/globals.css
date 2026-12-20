@@ -696,3 +696,8 @@ input[aria-label="Playback position"] { touch-action: pan-y; }
 .admin-email-dialog .admin-email-actions { justify-content: flex-end; margin-top: 14px; }
 .admin-email-actions button { min-height: 44px; }
 .admin-email-actions .admin-secondary { padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--text); cursor: pointer; }
+
+.admin-email-dialog .admin-email-actions > button {
+  min-block-size: 44px; margin: 0; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center;
+}

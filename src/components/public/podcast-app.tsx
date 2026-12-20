@@ -10,6 +10,8 @@ import { MiniPlayer } from "@/components/player/mini-player";
 import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
+import { AdminEmailDialog } from "@/components/admin/admin-email-dialog";
+import { isFirebaseConfigured } from "@/lib/firebase/client";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -39,6 +41,23 @@ export function PodcastApp() {
 
 export function PodcastListener({ catalog, loading, error }: ReturnType<typeof useCatalog>) {
   const player = usePlayer();
+  const [adminPrompt, setAdminPrompt] = useState(false);
+  useEffect(() => {
+    if (!isFirebaseConfigured) return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("admin") !== "1") return;
+    const id = window.setTimeout(() => {
+      url.searchParams.delete("admin");
+      window.history.replaceState(null, "", url);
+      setAdminPrompt(true);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  const openAdmin = (event: { preventDefault: () => void }) => {
+    if (!isFirebaseConfigured) return;
+    event.preventDefault();
+    setAdminPrompt(true);
+  };
   const [view, setView] = useState<PublicView>({ type: "home" });
   const [searchText, setSearchText] = useState("");
   useEffect(() => {
@@ -131,7 +150,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
-        <p className="home-playlists-tip">download pannitu kealunga bandwidth poirum 🥺</p>
+        <p className="home-playlists-tip">Download pannitu kealunga bandwidth poirum 🥺</p>
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
@@ -216,10 +235,11 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
 
   return (
     <div className={player.current ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
+      {adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
     </div>
   );
 }

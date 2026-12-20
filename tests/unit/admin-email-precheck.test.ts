@@ -12,15 +12,17 @@ function request(body: unknown, origin = site) {
 }
 afterEach(() => vi.unstubAllEnvs());
 
-it("compares the server list without returning an email, session or cookie", async () => {
+it("compares the server list without returning an email or issuing an authenticated session", async () => {
   vi.stubEnv("ADMIN_EMAILS", " admin@example.test , another@example.test");
   const accepted = await POST(request({ email: " ADMIN@EXAMPLE.TEST " }));
   const denied = await POST(request({ email: "listener@example.test" }));
   expect(accepted.status).toBe(204);
   expect(denied.status).toBe(403);
+  expect(accepted.headers.get("set-cookie")).toMatch(/^dc_pod_email_gate=.*HttpOnly/);
+  expect(accepted.headers.get("set-cookie")).not.toContain("dc_podcast_admin");
+  expect(denied.headers.get("set-cookie")).toBeNull();
   for (const result of [accepted, denied]) {
     expect(await result.text()).toBe("");
-    expect(result.headers.get("set-cookie")).toBeNull();
     expect(result.headers.get("cache-control")).toBe("no-store");
   }
 });

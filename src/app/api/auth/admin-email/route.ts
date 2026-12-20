@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { hasAdminEmail } from "@/lib/admin-email-allowlist";
+import { NextResponse } from "next/server";
+import { ADMIN_EMAIL_GATE_COOKIE, hasAdminEmail } from "@/lib/admin-email-allowlist";
 
 const emailBody = z.object({ email: z.string().trim().max(254).email() }).strict();
 const response = (status: number) => new Response(null, { status, headers: { "Cache-Control": "no-store" } });
@@ -18,5 +19,15 @@ export async function POST(request: Request) {
 
   // This is only a UI precheck. It does not initialize Firebase, reveal the list,
   // or grant a session. The existing Google/Firebase session route stays authoritative.
-  return response(hasAdminEmail(input.data.email) ? 204 : 403);
+  const email = input.data.email.toLowerCase();
+  if (!hasAdminEmail(email)) return response(403);
+  const accepted = new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  accepted.cookies.set(ADMIN_EMAIL_GATE_COOKIE, email, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: "/admin",
+    maxAge: 5 * 60,
+  });
+  return accepted;
 }
