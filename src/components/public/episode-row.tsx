@@ -1,0 +1,42 @@
+"use client";
+
+import { Download, Pause, Play, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { formatDate, formatTime } from "@/lib/format";
+import { usePlayer } from "@/components/player/player-provider";
+import type { Episode } from "@/types/podcast";
+
+export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episode[] }) {
+  const player = usePlayer();
+  const isCurrent = player.current?.id === episode.id;
+  const state = player.states[episode.id];
+  const downloaded = player.downloads.some((item) => item.episodeId === episode.id);
+  const progress = player.downloadProgress[episode.id];
+  const percent = episode.duration ? Math.min(100, ((state?.progress ?? 0) / episode.duration) * 100) : 0;
+
+  return (
+    <article className={`episode-row ${isCurrent ? "is-current" : ""}`}>
+      <button className="episode-play" onClick={() => void player.playEpisode(episode, queue)} aria-label={`${isCurrent && player.playing ? "Pause" : "Play"} ${episode.title}`}>
+        {isCurrent && player.playing ? <Pause /> : <Play />}
+      </button>
+      <div className="episode-copy">
+        <div className="episode-title-line">
+          <span className="episode-number">{episode.episodeNumber}</span>
+          <h3>{episode.title}</h3>
+        </div>
+        <p>{episode.description}</p>
+        <div className="episode-meta"><span>{formatDate(episode.publishedAt)}</span><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
+        {percent > 0 && percent < 95 ? <div className="resume-bar" aria-label={`${Math.round(percent)} percent listened`}><span style={{ width: `${percent}%` }} /></div> : null}
+      </div>
+      <div className="episode-actions">
+        <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label="Like episode"><ThumbsUp /></button>
+        <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label="Dislike episode"><ThumbsDown /></button>
+        {downloaded ? (
+          <button onClick={() => void player.removeDownload(episode)} aria-label="Remove offline download"><Trash2 /></button>
+        ) : (
+          <button disabled={Boolean(progress)} onClick={() => void player.download(episode)} aria-label="Download inside app"><Download /></button>
+        )}
+        {progress ? <span className="download-progress" aria-label={`Download ${progress}%`}>{progress}%</span> : null}
+      </div>
+    </article>
+  );
+}

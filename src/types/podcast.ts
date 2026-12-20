@@ -1,0 +1,86 @@
+export type PublicationStatus = "draft" | "published";
+
+export interface Category {
+  id: string;
+  name: string;
+  description: string;
+  order: number;
+  status: PublicationStatus;
+}
+
+export interface Podcast {
+  id: string;
+  categoryId: string;
+  title: string;
+  description: string;
+  coverUrl?: string;
+  accent: string;
+  playlistCount: number;
+  episodeCount: number;
+  order: number;
+  status: PublicationStatus;
+}
+
+export interface Playlist {
+  id: string;
+  podcastId: string;
+  title: string;
+  description: string;
+  coverUrl?: string;
+  accent: string;
+  episodeCount: number;
+  order: number;
+  status: PublicationStatus;
+}
+
+export interface Episode {
+  id: string;
+  podcastId: string;
+  playlistId: string;
+  title: string;
+  description: string;
+  audioUrl: string;
+  cloudinaryPublicId?: string;
+  coverUrl?: string;
+  duration: number;
+  fileSize?: number;
+  format?: string;
+  episodeNumber: number;
+  order: number;
+  publishedAt: string;
+  status: PublicationStatus;
+}
+
+export interface Catalog {
+  categories: Category[];
+  podcasts: Podcast[];
+  playlists: Playlist[];
+  episodes: Episode[];
+}
+
+export type Reaction = "like" | "dislike" | null;
+
+export interface ListenerEpisodeState {
+  episodeId: string;
+  progress: number;
+  completed: boolean;
+  reaction: Reaction;
+  lastPlayedAt: string;
+}
+
+export interface DownloadRecord {
+  episodeId: string;
+  audioUrl: string;
+  title: string;
+  downloadedAt: string;
+  size: number;
+  status: "complete";
+}
+
+export type PublicView =
+  | { type: "home" }
+  | { type: "search" }
+  | { type: "library" }
+  | { type: "downloads" }
+  | { type: "podcast"; podcastId: string }
+  | { type: "playlist"; playlistId: string };

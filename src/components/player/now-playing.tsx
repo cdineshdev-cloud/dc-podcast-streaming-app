@@ -1,0 +1,47 @@
+"use client";
+
+import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateCcw, RotateCw, SkipBack, SkipForward, ThumbsDown, ThumbsUp } from "lucide-react";
+import { SPEEDS, usePlayer } from "@/components/player/player-provider";
+import { CoverArt } from "@/components/public/cover-art";
+import { formatTime } from "@/lib/format";
+
+export function NowPlaying() {
+  const player = usePlayer();
+  if (!player.expanded || !player.current) return null;
+  const reaction = player.states[player.current.id]?.reaction;
+  const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id);
+  return (
+    <div className="now-playing" role="dialog" aria-modal="true" aria-label="Now Playing">
+      <header>
+        <button onClick={player.toggleExpanded} aria-label="Close Now Playing"><ChevronDown /></button>
+        <span>Now Playing</span>
+        <ListMusic aria-hidden="true" />
+      </header>
+      <div className="now-playing-body">
+        <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
+        <div className="now-playing-copy"><p>DC Podcast Studio</p><h2>{player.current.title}</h2><span>{player.current.description}</span></div>
+        <div className="full-progress">
+          <input type="range" min="0" max={player.duration || player.current.duration || 1} value={Math.min(player.currentTime, player.duration || player.current.duration || 1)} onChange={(event) => player.seek(Number(event.target.value))} aria-label="Playback position" />
+          <div><span>{formatTime(player.currentTime)}</span><span>-{formatTime(Math.max(0, (player.duration || player.current.duration) - player.currentTime))}</span></div>
+        </div>
+        <div className="full-controls">
+          <button onClick={() => void player.previous()} aria-label="Previous episode"><SkipBack /></button>
+          <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /></button>
+          <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={player.playing ? "Pause" : "Play"}>{player.playing ? <Pause /> : <Play />}</button>
+          <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /></button>
+          <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
+        </div>
+        <div className="now-playing-tools">
+          <button className={reaction === "like" ? "active" : ""} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
+          <button className={reaction === "dislike" ? "active" : ""} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
+          <button className={player.repeat ? "active" : ""} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
+          <button disabled={downloaded} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : "Download"}</button>
+        </div>
+        <div className="player-options">
+          <label>Speed<select value={player.speed} onChange={(event) => player.setSpeed(Number(event.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value}x</option>)}</select></label>
+          <label><Clock3 /> Sleep timer<select defaultValue="" onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+        </div>
+      </div>
+    </div>
+  );
+}
