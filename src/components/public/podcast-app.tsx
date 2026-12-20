@@ -85,7 +85,7 @@ export function PodcastApp() {
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
         <button className="catalog-card" key={playlist.id} onClick={() => setView({ type: "playlist", playlistId: playlist.id })} aria-label={`Open ${playlist.title}`}>
-          <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} />
+          <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} decorative />
           <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}</span>
         </button>
       ))}</div> : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}

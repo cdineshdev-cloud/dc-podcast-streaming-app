@@ -399,3 +399,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer;
   .mobile-admin-signout { display: inline-grid; place-items: center; padding-inline: 0; }
   .admin-main h1 { font-size: clamp(29px, 8vw, 38px); }
 }
+
+/* Align the cover, title and date from the top for every playlist card. */
+.card-grid.home-card-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 240px));
+  align-items: stretch;
+  justify-content: start;
+}
+.home-card-grid .catalog-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+}
+.home-card-grid .cover-card { flex: none; width: 100%; }
+.home-card-grid .catalog-card-copy { min-width: 0; align-content: start; }
+.home-card-grid .catalog-card-copy em { margin-top: 5px; }
+.home-card-grid .catalog-card:hover { transform: none; }
+@media (max-width: 740px) {
+  .card-grid.home-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
