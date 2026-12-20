@@ -54,6 +54,11 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   }, title);
   await page.reload();
   await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
+  await page.locator(".topbar-actions").getByRole("button", { name: "Choose theme" }).click();
+  const themes = page.getByRole("dialog", { name: "Choose theme" });
+  await themes.getByRole("button", { name: "Dusk", exact: true }).click();
+  await themes.getByRole("button", { name: "Close theme picker" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dusk");
   await page.getByRole("button", { name: "Play " + title }).click();
   const trigger = page.getByRole("button", { name: "Open Now Playing" });
   await expect(trigger).toBeVisible();
@@ -61,6 +66,9 @@ test("Now Playing is keyboard-dismissable and fits the listener viewport", async
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Now Playing" });
   await expect(dialog).toBeVisible();
+  await expect(page.locator(".app-shell")).toHaveClass(/has-player/);
+  await expect(dialog.locator(".cover-hero")).toHaveCSS("border-radius", "50%");
+  await expect(dialog.getByRole("slider", { name: "Playback position" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close Now Playing" })).toBeFocused();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await dialog.getByRole("button", { name: "Like", exact: true }).click();
@@ -86,4 +94,17 @@ test("mobile top bar has an icon linking to Admin without gating listening", asy
   else await expect(link).toHaveCount(0);
   await expect(page.locator(".mobile-admin-link")).toHaveAttribute("href", "/admin");
   await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+});
+
+test("short Home does not scroll merely to reserve a player", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const home = page.getByRole("heading", { name: "Playlists", exact: true });
+  await expect(home).toBeVisible();
+  await expect(page.locator(".app-shell")).not.toHaveClass(/has-player/);
+  const before = await page.evaluate(() => ({
+    height: document.documentElement.scrollHeight,
+    viewport: innerHeight,
+  }));
+  expect(before.height).toBeLessThanOrEqual(before.viewport);
 });

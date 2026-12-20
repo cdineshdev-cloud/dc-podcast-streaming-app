@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Moon, Search, Settings, Sun, UserRound } from "lucide-react";
+import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, Settings, UserRound } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
 import { MiniPlayer } from "@/components/player/mini-player";
 import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
-import { useTheme } from "@/components/providers/theme-provider";
+import { InstallPodButton } from "@/components/providers/pwa-provider";
+import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import { useCatalog } from "@/lib/use-catalog";
@@ -38,9 +39,14 @@ export function PodcastApp() {
 
 export function PodcastListener({ catalog, loading, error }: ReturnType<typeof useCatalog>) {
   const player = usePlayer();
-  const { theme, toggle } = useTheme();
   const [view, setView] = useState<PublicView>({ type: "home" });
   const [searchText, setSearchText] = useState("");
+  useEffect(() => {
+    const shortcut = new URLSearchParams(window.location.search).get("view");
+    if (shortcut !== "search" && shortcut !== "downloads") return;
+    const frame = requestAnimationFrame(() => setView({ type: shortcut }));
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const [offlinePlaylists, setOfflinePlaylists] = useState<OfflinePlaylist[]>([]);
   const [batch, setBatch] = useState<{ id: string; done: number; total: number } | null>(null);
@@ -122,7 +128,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
   }
 
   function renderHome() {
-    return <section className="content-section" aria-labelledby="home-playlists">
+    return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
@@ -208,9 +214,9 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
   const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><button onClick={toggle}>{theme === "dark" ? <Sun /> : <Moon />} {theme === "dark" ? "Light theme" : "Dark theme"}</button><Link href="/admin" prefetch={false}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><button onClick={toggle} aria-label="Toggle theme">{theme === "dark" ? <Sun /> : <Moon />}</button></div></header><div className="content-wrap">{content}</div></main>
+    <div className={player.current ? "app-shell has-player" : "app-shell"}>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
     </div>

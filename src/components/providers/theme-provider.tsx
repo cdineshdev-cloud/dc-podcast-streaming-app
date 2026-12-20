@@ -2,32 +2,43 @@
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
-type Theme = "dark" | "light";
-const ThemeContext = createContext({ theme: "dark" as Theme, toggle: () => {} });
+export const podThemes = ["focus", "light", "dark", "retro", "sketch", "dusk"] as const;
+export type PodTheme = typeof podThemes[number];
+const key = "dc-podcast-theme";
+let transientTheme: PodTheme = "dark";
+
+export function normalizePodTheme(value: unknown): PodTheme {
+  return podThemes.includes(value as PodTheme) ? value as PodTheme : "dark";
+}
+
+const ThemeContext = createContext({ theme: "dark" as PodTheme, setTheme: (_: PodTheme) => { void _; } });
+
+function subscribe(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(key, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(key, onChange);
+  };
+}
+
+function currentTheme() {
+  try { return normalizePodTheme(window.localStorage.getItem(key)); }
+  catch { return transientTheme; }
+}
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const theme = useSyncExternalStore<Theme>(
-    (onChange) => {
-      window.addEventListener("storage", onChange);
-      window.addEventListener("dc-podcast-theme", onChange);
-      return () => {
-        window.removeEventListener("storage", onChange);
-        window.removeEventListener("dc-podcast-theme", onChange);
-      };
-    },
-    () => window.localStorage.getItem("dc-podcast-theme") === "light" ? "light" as const : "dark" as const,
-    () => "dark" as const,
-  );
+  const theme = useSyncExternalStore(subscribe, currentTheme, () => "dark" as const);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   const value = useMemo(() => ({
     theme,
-    toggle: () => {
-      const next: Theme = theme === "dark" ? "light" : "dark";
-      window.localStorage.setItem("dc-podcast-theme", next);
+    setTheme: (next: PodTheme) => {
+      transientTheme = next;
+      try { window.localStorage.setItem(key, next); } catch { /* still apply for this session */ }
       document.documentElement.dataset.theme = next;
-      window.dispatchEvent(new Event("dc-podcast-theme"));
+      window.dispatchEvent(new Event(key));
     },
   }), [theme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -1,4 +1,4 @@
-const SHELL_CACHE = "dc-podcast-shell-v4";
+const SHELL_CACHE = "dc-podcast-shell-v5";
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
 const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
 
@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin || request.headers.has("range")) return;
-  if (request.mode === "navigate" && url.pathname === "/" && !url.search) {
+  if (request.mode === "navigate" && url.pathname === "/" && (!url.search || url.search === "?view=downloads" || url.search === "?view=search")) {
     event.respondWith(fetch(request).catch(async () => {
       const cache = await caches.open(SHELL_CACHE);
       return (await cache.match("/")) || Response.error();

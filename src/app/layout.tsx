@@ -4,12 +4,17 @@ import type { ReactNode } from "react";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./globals.css";
+import { ThemeProvider } from "@/components/providers/theme-provider";
 
 export const metadata: Metadata = {
   title: { default: "Pod", template: "%s · Pod" },
   description: "A private-admin, public-listener podcast streaming PWA for cybersecurity, finance and thinking.",
   applicationName: "Pod",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/icons/icon.svg", type: "image/svg+xml" }],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Pod" },
 };
 
@@ -20,7 +25,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   return (
     <html lang="en" data-theme="dark" className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`} suppressHydrationWarning>
-      <body className="min-h-full">{children}</body>
+      <body className="min-h-full"><ThemeProvider>{children}</ThemeProvider></body>
     </html>
   );
 }

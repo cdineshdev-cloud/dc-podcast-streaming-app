@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Pod",
     short_name: "Pod",
-    description: "Learn cybersecurity, finance and thinking through long-form podcasts.",
+    description: "Listen to your playlists and save episodes for offline listening.",
     start_url: "/",
     scope: "/",
     display: "standalone",
@@ -19,8 +19,8 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Search", short_name: "Search", url: "/?view=search", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Downloads", short_name: "Downloads", url: "/?view=downloads", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Search", short_name: "Search", url: "/?view=search", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] },
+      { name: "Downloads", short_name: "Downloads", url: "/?view=downloads", icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }] },
     ],
   };
 }

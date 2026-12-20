@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Download } from "lucide-react";
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
+}
 
 export function PwaProvider({ children }: { children: React.ReactNode }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => undefined);
     const sync = () => setOffline(!navigator.onLine);
     sync();
     window.addEventListener("online", sync);
@@ -21,4 +26,65 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       {children}
     </>
   );
+}
+
+export function InstallPodButton() {
+  const [standalone, setStandalone] = useState(false);
+  const [manualFallback, setManualFallback] = useState(false);
+  const [manualApple, setManualApple] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
+  const help = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const mode = window.matchMedia("(display-mode: standalone)");
+    const sync = () => setStandalone(mode.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+    const installed = () => { setPrompt(null); setStandalone(true); };
+    const ready = (event: Event) => { event.preventDefault(); setPrompt(event as InstallPrompt); };
+    const frame = requestAnimationFrame(() => {
+      sync();
+      setManualApple(/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+    });
+    mode.addEventListener("change", sync);
+    window.addEventListener("beforeinstallprompt", ready);
+    window.addEventListener("appinstalled", installed);
+    return () => {
+      cancelAnimationFrame(frame);
+      mode.removeEventListener("change", sync);
+      window.removeEventListener("beforeinstallprompt", ready);
+      window.removeEventListener("appinstalled", installed);
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = help.current;
+    if (showHelp && dialog && !dialog.open) dialog.showModal();
+  }, [showHelp]);
+
+  async function install() {
+    if (!prompt) { setShowHelp(true); return; }
+    setInstalling(true);
+    try {
+      const choice = await prompt.prompt();
+      if (choice.outcome === "accepted") setStandalone(true);
+      else setManualFallback(true);
+    } catch {
+      setShowHelp(true);
+    } finally {
+      setPrompt(null);
+      setInstalling(false);
+    }
+  }
+
+  if (standalone || (!prompt && !manualApple && !manualFallback && !showHelp)) return null;
+  return <>
+    <button type="button" className="install-pod" aria-label="Install Pod" title="Install Pod" disabled={installing} onClick={() => void install()}><Download aria-hidden="true" /></button>
+    <dialog ref={help} className="install-help" aria-labelledby="install-pod-title" onClose={() => setShowHelp(false)}>
+      <h2 id="install-pod-title">Install Pod</h2>
+      {manualApple ? <p>Open Pod in Safari, tap <strong>Share</strong>, then choose <strong>Add to Home Screen</strong>.</p>
+        : <p>Open your browser menu and choose <strong>Install Pod</strong> or <strong>Add to Home screen</strong>, if offered.</p>}
+      <form method="dialog"><button type="submit">Done</button></form>
+    </dialog>
+  </>;
 }
