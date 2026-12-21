@@ -1,5 +1,8 @@
 import type { MetadataRoute } from "next";
 
+// Android uses these install-time colors before the selected page theme loads.
+const splashColor = "#176b46";
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
@@ -9,9 +12,9 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    orientation: "any",
-    background_color: "#090c0a",
-    theme_color: "#090c0a",
+    // Respect the device rotation preference; do not request an orientation at launch.
+    background_color: splashColor,
+    theme_color: splashColor,
     categories: ["education", "music", "productivity"],
     icons: [
       { src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png", purpose: "any" },

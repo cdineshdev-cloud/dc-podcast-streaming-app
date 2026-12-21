@@ -31,7 +31,7 @@ export async function generateViewport(): Promise<Viewport> {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const theme = await requestTheme();
   return (
-    <html lang="en" data-theme={theme} className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" data-theme={theme} style={{ backgroundColor: `var(--bg, ${podThemeColors[theme]})` }} className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full"><ThemeProvider initialTheme={theme}>{children}</ThemeProvider></body>
     </html>
   );

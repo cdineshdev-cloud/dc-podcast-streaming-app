@@ -8,6 +8,9 @@ test("Pod serves installable standalone metadata and correctly sized branded ico
   expect(response.ok()).toBe(true);
   const manifest = await response.json();
   expect(manifest).toMatchObject({ name: "Pod", id: "/", scope: "/", start_url: "/", display: "standalone" });
+  expect(manifest).not.toHaveProperty("orientation");
+  expect(manifest.background_color).toBe("#176b46");
+  expect(manifest.theme_color).toBe(manifest.background_color);
   expect(manifest.icons).toEqual(expect.arrayContaining([expect.objectContaining({ sizes: "512x512", purpose: "maskable" })]));
   const sizes = [...manifest.icons, { src: "/icons/apple-touch-icon.png?v=2", sizes: "180x180" }];
   for (const icon of sizes) {
