@@ -12,10 +12,11 @@ const validFrame = () => window.parent !== window && window.location.pathname ==
 export function StudyDesktopPodBridge() {
   const player = usePlayer();
   const progress = usePlayerProgress();
+  const { current, queue, playing } = player;
+  const { currentTime, duration } = progress;
   const snapshot = useMemo(() => makeStudyDesktopPodState({
-    current: player.current, queue: player.queue, playing: player.playing,
-    currentTime: progress.currentTime, duration: progress.duration,
-  }), [player.current, player.queue, player.playing, progress.currentTime, progress.duration]);
+    current, queue, playing, currentTime, duration,
+  }), [current, queue, playing, currentTime, duration]);
   const latest = useRef({ player, snapshot });
   // Report only committed React state, rather than mutating during a
   // potentially interrupted render.
