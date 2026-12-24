@@ -33,6 +33,7 @@ interface PlayerContextValue {
   downloadProgress: Record<string, number>;
   playEpisode: (episode: Episode, queue?: Episode[]) => Promise<void>;
   togglePlay: () => Promise<void>;
+  setPlayback: (play: boolean) => Promise<void>;
   seek: (seconds: number) => void;
   skip: (delta: number) => void;
   next: () => Promise<void>;
@@ -361,10 +362,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<PlayerContextValue>(() => ({
     current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
-    playEpisode, togglePlay, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
+    playEpisode, togglePlay, setPlayback, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
     toggleRepeat: () => setRepeat((value) => !value), toggleExpanded: () => setExpanded((value) => !value),
     react, download, removeDownload, setSleepTimer,
-  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, seek, skip, next, previous, updateSpeed, updateVolume, react, download, removeDownload, setSleepTimer]);
+  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, removeDownload, setSleepTimer]);
 
   const progress = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
   return (
