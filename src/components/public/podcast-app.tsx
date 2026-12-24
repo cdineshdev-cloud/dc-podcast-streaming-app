@@ -35,15 +35,15 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><Headphones /><h3>{title}</h3><p>{text}</p></div>;
 }
 
-export function PodcastApp() {
-  return <PodcastListener {...useCatalog()} />;
+export function PodcastApp({ embedded = false }: { embedded?: boolean } = {}) {
+  return <PodcastListener {...useCatalog()} embedded={embedded} />;
 }
 
-export function PodcastListener({ catalog, loading, error }: ReturnType<typeof useCatalog>) {
+export function PodcastListener({ catalog, loading, error, embedded = false }: ReturnType<typeof useCatalog> & { embedded?: boolean }) {
   const player = usePlayer();
   const [adminPrompt, setAdminPrompt] = useState(false);
   useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (embedded || !isFirebaseConfigured) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("admin") !== "1") return;
     const id = window.setTimeout(() => {
@@ -52,8 +52,9 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
       setAdminPrompt(true);
     }, 0);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [embedded]);
   const openAdmin = (event: { preventDefault: () => void }) => {
+    if (embedded) { event.preventDefault(); return; }
     if (!isFirebaseConfigured) return;
     event.preventDefault();
     setAdminPrompt(true);
@@ -235,11 +236,11 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
 
   return (
     <div className={player.current ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel />{!embedded && <Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link>}<small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link></>}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
       <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
       <MiniPlayer /><NowPlaying />
-      {adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
+      {!embedded && adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
     </div>
   );
 }

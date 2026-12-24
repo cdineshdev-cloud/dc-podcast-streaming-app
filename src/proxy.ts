@@ -1,5 +1,6 @@
 import { b2Host, b2Region } from "@/lib/b2-audio-format";
 import { NextRequest, NextResponse } from "next/server";
+import { isStudyDesktopEmbedDocument, STUDY_DESKTOP_EMBED_PATH, STUDY_DESKTOP_ORIGIN } from "@/lib/study-desktop-embed";
 
 function getFirebaseAuthOrigin() {
   const domain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim();
@@ -8,6 +9,7 @@ function getFirebaseAuthOrigin() {
 }
 
 export function proxy(request: NextRequest) {
+  const embedDocument = isStudyDesktopEmbedDocument({ pathname: request.nextUrl.pathname, search: request.nextUrl.search, method: request.method, headers: request.headers });
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const firebaseAuthOrigin = getFirebaseAuthOrigin();
@@ -26,7 +28,7 @@ export function proxy(request: NextRequest) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    `frame-ancestors ${embedDocument ? STUDY_DESKTOP_ORIGIN : "'none'"}`,
     "upgrade-insecure-requests",
   ].join("; ");
   const headers = new Headers(request.headers);
@@ -34,10 +36,24 @@ export function proxy(request: NextRequest) {
   headers.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);
+  // No conflicting XFO on the opted-in public document. Deny query,
+  // RSC and prefetch variants even when Next skips the ordinary matcher.
+  if (request.nextUrl.pathname.toLowerCase() === STUDY_DESKTOP_EMBED_PATH) {
+    if (!embedDocument) response.headers.set("X-Frame-Options", "DENY");
+    response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  }
   return response;
 }
 
 export const config = {
-  matcher: [{ source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
+  matcher: [
+    { source: "/embed/study-desktop", missing: [
+      { type: "header", key: "rsc" }, { type: "header", key: "next-router-state-tree" },
+      { type: "header", key: "next-router-prefetch" }, { type: "header", key: "next-router-segment-prefetch" },
+      { type: "header", key: "purpose", value: ".*(?:prefetch|prerender).*" },
+      { type: "header", key: "sec-purpose", value: ".*(?:prefetch|prerender).*" },
+      { type: "query", key: "_rsc", value: ".*" },
+    ] },
+    { source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js|embed/study-desktop(?:/|$)).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
 };
 
