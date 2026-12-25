@@ -59,6 +59,17 @@
 .app-shell .page-title { padding-top: clamp(18px, 3vw, 32px); }
 .app-shell .section-heading h2 { font-size: clamp(22px, 3vw, 30px); letter-spacing: -.035em; }
 .app-shell :is(.player-controls,.volume-control,.full-controls,.now-playing header) button { min-width: 44px; min-height: 44px; }
+/* Queue-edge buttons remain in keyboard order so the control that just
+ * advanced to the final item retains focus, and announce disabled state. */
+.app-shell :is(.player-controls,.full-controls) button[aria-disabled="true"] {
+  color: var(--muted);
+  opacity: .45;
+  cursor: default;
+}
+@media (forced-colors: active) {
+  .app-shell :is(.player-controls,.full-controls) button[aria-disabled="true"] { color: GrayText; opacity: 1; }
+}
+
 .app-shell :is(.episode-play,.playlist-back,.mobile-nav button,.sidebar nav button) { touch-action: manipulation; }
 
 /* Navigation and player share one floating surface treatment, rather than

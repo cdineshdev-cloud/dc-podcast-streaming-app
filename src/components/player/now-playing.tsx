@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateCcw, RotateCw, SkipBack, SkipForward, ThumbsDown, ThumbsUp } from "lucide-react";
 import { SPEEDS, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
+import { displayRemainingTime, queueNavigation } from "./playback-controls";
 
 export function NowPlaying() {
   const player = usePlayer();
@@ -13,6 +14,8 @@ export function NowPlaying() {
   const duration = progress.duration || player.current?.duration || 0;
   const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
+  const queue = player.queue, currentId = player.current?.id;
+  const { canPrevious, canNext } = useMemo(() => queueNavigation(queue, currentId), [queue, currentId]);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const isOpen = player.expanded && Boolean(player.current);
   useEffect(() => {
@@ -42,14 +45,14 @@ export function NowPlaying() {
         <div className="full-progress">
           <p className="player-buffer-status" role="status">{player.loading && !player.playbackError ? "Buffering…" : ""}</p>
           <input type="range" min="0" {...scrub.inputProps} aria-label="Playback position" />
-          <div><span>{formatTime(scrub.position)}</span><span>-{formatTime(Math.max(0, duration - scrub.position))}</span></div>
+          <div><span aria-hidden="true">{formatTime(scrub.position)}</span><span aria-hidden="true">{displayRemainingTime(scrub.position, duration)}</span></div>
         </div>
         <div className="full-controls">
-          <button onClick={() => void player.previous()} aria-label="Previous episode"><SkipBack /></button>
+          <button onClick={() => { if (canPrevious) void player.previous(); }} aria-label="Previous episode" aria-disabled={!canPrevious || undefined}><SkipBack /></button>
           <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /></button>
           <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>{playRequested ? <Pause /> : <Play />}</button>
           <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /></button>
-          <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
+          <button onClick={() => { if (canNext) void player.next(); }} aria-label="Next episode" aria-disabled={!canNext || undefined}><SkipForward /></button>
         </div>
         <div className="now-playing-tools">
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
