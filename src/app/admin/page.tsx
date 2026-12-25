@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
 import { ADMIN_EMAIL_GATE_COOKIE, hasAdminEmail } from "@/lib/admin-email-allowlist";
 import type { Metadata } from "next";
 import { AdminDashboard } from "@/components/admin/admin-dashboard";
+import { AdminEmailDialog } from "@/components/admin/admin-email-dialog";
 import { AdminLogin } from "@/components/admin/admin-login";
 import { getAdminSession } from "@/lib/auth";
 
@@ -15,7 +15,7 @@ async function AdminGate() {
   const configured = Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY && process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && process.env.NEXT_PUBLIC_FIREBASE_APP_ID);
   if (!configured) return <AdminLogin chosenEmail="" />;
   const email = (await cookies()).get(ADMIN_EMAIL_GATE_COOKIE)?.value ?? "";
-  if (!hasAdminEmail(email)) redirect("/?admin=1");
+  if (!hasAdminEmail(email)) return <main className="admin-login"><AdminEmailDialog /></main>;
   return <AdminLogin chosenEmail={email} />;
 }
 

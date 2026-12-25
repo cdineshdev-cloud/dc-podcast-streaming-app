@@ -13,7 +13,7 @@ export function youtubeConfig() {
   // Public contact is explicitly designated for this feature, never inferred.
   return key && contact && /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,189}\.[A-Za-z]{2,24}$/.test(contact) ? { key, contact } : null;
 }
-function useBudget(kind: "search" | "lookup", now = Date.now()) {
+function consumeBudget(kind: "search" | "lookup", now = Date.now()) {
   const q = quota[kind], minute = Math.floor(now / 60_000);
   // Google quota resets at midnight Pacific time. This is a per-instance
   // additional limit, not an account-wide counter; Google's quota is authoritative.
@@ -58,7 +58,7 @@ export async function searchYoutube(query: string, key: string): Promise<Youtube
   const cacheKey = createHash("sha256").update(q).digest("hex");
   const cached = cache.get(cacheKey);
   if (cached) return cached.results;
-  useBudget("search", now);
+  consumeBudget("search", now);
   const items = await dataRequest("search", {
     part: "snippet", type: "video", q, maxResults: "12", safeSearch: "strict",
     fields: "items(id/videoId,snippet/title,snippet/channelTitle)",
@@ -75,7 +75,7 @@ export async function checkYoutubeVideo(id: string, key: string) {
   if (!youtubeVideoId.test(id)) throw new YoutubeRequestError(400, "Invalid video identifier.");
   // A fresh status lookup for every explicit Watch request; never use search
   // results or a prior cached status as authority for creating an iframe.
-  useBudget("lookup");
+  consumeBudget("lookup");
   const items = await dataRequest("videos", { part: "snippet,status", id, fields: "items(id,snippet/title,snippet/channelTitle,status/embeddable,status/madeForKids,status/privacyStatus)" }, key);
   const item = items.find(value => value.id === id);
   const metadata = item && result(item.id, item.snippet);

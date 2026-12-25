@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { YoutubeTab } from "@/components/public/youtube-tab";
 import type { YoutubeAvailability } from "@/lib/youtube-link";
@@ -25,7 +25,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
-  cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+  cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   if (originalVisibility) Object.defineProperty(document, "visibilityState", originalVisibility);
   else Reflect.deleteProperty(document, "visibilityState");
   if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
@@ -62,4 +62,36 @@ it("explicit metadata approval is required for an official no-autoplay visible i
   expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   state.payload = { visible: false, available: false }; rendered.rerender(<YoutubeTab />);
   expect(rendered.container.querySelector("iframe")).toBeNull();
+});
+
+it("reports an empty search and gives each result its own accessible Watch action", async () => {
+  state.payload = { visible: true, available: true };
+  fetchMock.mockResolvedValueOnce(Response.json({ results: [] }));
+  render(<YoutubeTab />);
+  const query = screen.getByLabelText("Search YouTube");
+  fireEvent.change(query, { target: { value: "no matching fixture" } });
+  fireEvent.submit(query.closest("form")!);
+  await screen.findByText("No YouTube videos matched this search.");
+  fetchMock.mockResolvedValueOnce(Response.json({ results: [
+    { id: "synthetic01", title: "Shared title", channel: "Fixture" },
+    { id: "synthetic02", title: "Shared title", channel: "Fixture" },
+  ] }));
+  fireEvent.change(query, { target: { value: "same-title fixture" } });
+  fireEvent.submit(query.closest("form")!);
+  expect(await screen.findByRole("button", { name: "Watch Shared title (result 1)" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Watch Shared title (result 2)" })).toBeEnabled();
+});
+it("reports an explicit request timeout without mounting an iframe or auto-retrying", async () => {
+  vi.useFakeTimers();
+  state.payload = { visible: true, available: true };
+  fetchMock.mockImplementationOnce((_url, options: RequestInit) => new Promise((_resolve, reject) => {
+    options.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+  }));
+  const rendered = render(<YoutubeTab />);
+  fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: synthetic } });
+  fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
+  await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+  expect(screen.getByText("YouTube request timed out. Try again or open a video on YouTube.")).toBeVisible();
+  expect(rendered.container.querySelector("iframe")).toBeNull();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
 });

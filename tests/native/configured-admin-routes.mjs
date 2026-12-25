@@ -80,14 +80,13 @@ try {
   // the actual route's regex check runs before provider lookup.
   const request = path => fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(15000) });
   const admin = await request("/admin"), html = await admin.text();
-  if (admin.status === 200) {
-    // Next may emit a streamed redirect from the async Suspense boundary.
-    // A plain fallback/login page must not be accepted as a configured gate.
-    assert.match(html, /<meta[^>]+http-equiv="refresh"[^>]+content="[^"]*\/\?admin=1"/i, "Expected streamed redirect to exact email gate");
-  } else {
-    assert.ok(admin.status === 307 || admin.status === 308, "Expected Admin email-gate redirect, got " + admin.status);
-    assert.equal(new URL(admin.headers.get("location") ?? "", base).href, base + "/?admin=1");
-  }
+  assert.equal(admin.status, 200, "Direct configured Admin should present its own email gate");
+  assert.match(html, /<dialog[^>]+class="admin-email-dialog"/i, "Expected actual direct email-gate markup");
+  assert.match(html, /Guess admin email/);
+  assert.doesNotMatch(html, /<button[^>]*>[^<]*Continue with Google/, "Google sign-in should not be exposed until email approval");
+  const listener = await request("/?admin=1"), listenerHtml = await listener.text();
+  assert.equal(listener.status, 200);
+  assert.doesNotMatch(listenerHtml, /<dialog[^>]+class="admin-email-dialog"|<a[^>]+href="\/admin"/i, "No public listener gate or Admin navigation");
   assert.equal(admin.headers.get("x-frame-options"), "DENY");
   const content = await request("/api/admin/content");
   assert.equal(content.status, 401);

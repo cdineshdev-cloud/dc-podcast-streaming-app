@@ -126,13 +126,15 @@ test("Now Playing scrubs offline, closes by keyboard and fits the listener viewp
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("mobile top bar has an icon linking to Admin without gating listening", async ({ page }, testInfo) => {
+test("public Pod exposes no Admin navigation on mobile or desktop", async ({ page }) => {
   await page.goto("/");
-  const link = page.getByRole("link", { name: "Admin sign-in", exact: true });
-  if (testInfo.project.name === "mobile-chromium") await expect(link).toBeVisible();
-  else await expect(link).toHaveCount(0);
-  await expect(page.locator(".mobile-admin-link")).toHaveAttribute("href", "/admin");
+  await expect(page.getByRole("link", { name: "Admin sign-in", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+  await expect(page.locator('a[href="/admin"], .mobile-admin-link')).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await page.goto("/?admin=1");
+  await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Guess admin email" })).toHaveCount(0);
 });
 
 test("short Home does not scroll merely to reserve a player", async ({ page }) => {
