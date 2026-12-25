@@ -14,6 +14,7 @@ import {
   setReaction,
 } from "@/lib/listener-store";
 import type { DownloadRecord, Episode, ListenerEpisodeState, Reaction } from "@/types/podcast";
+import { queueNavigation } from "./playback-controls";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
 
@@ -341,14 +342,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     audio.volume = volume;
   }, [speed, volume]);
 
+  const { canPrevious, canNext } = queueNavigation(queue, current?.id);
   useEffect(() => {
     if (!current || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.description, artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
-    const actions: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+    // Mirror the in-app queue controls: hardware/lock-screen Next/Previous
+    // must not advertise a registered no-op at either end. Queue replacement
+    // can change availability even when the current episode is unchanged.
+    const actions: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
       ["play", () => void setPlayback(true)],
       ["pause", () => void setPlayback(false)],
-      ["previoustrack", () => void previous()],
-      ["nexttrack", () => void next()],
+      ["previoustrack", canPrevious ? () => void previous() : null],
+      ["nexttrack", canNext ? () => void next() : null],
       ["seekbackward", (details) => skip(-(details.seekOffset ?? 10))],
       ["seekforward", (details) => skip(details.seekOffset ?? 10)],
       ["seekto", (details) => details.seekTime !== undefined && seek(details.seekTime)],
@@ -362,7 +367,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       }
       navigator.mediaSession.metadata = null;
     };
-  }, [current, next, previous, seek, setPlayback, skip]);
+  }, [current, canPrevious, canNext, next, previous, seek, setPlayback, skip]);
 
   const invalidatePlayback = useCallback(() => { ++generation.current; ++playCommand.current; }, []);
 

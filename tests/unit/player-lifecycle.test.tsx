@@ -14,7 +14,7 @@ let listRenders = 0;
 function Buttons() {
   const player = usePlayer();
   listRenders++;
-  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.togglePlay()}>Toggle</button><button onClick={() => player.setSleepTimer(15)}>Sleep 15</button><button onClick={() => player.setSleepTimer(30)}>Sleep 30</button><button onClick={() => player.setSleepTimer(null)}>Cancel sleep</button><output data-testid="sleep">{String(player.sleepTimer)}</output><span>{player.current?.title}</span><output data-testid="loading">{String(player.loading)}</output>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
+  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.playEpisode(b,[b])}>Solo B</button><button onClick={() => void player.togglePlay()}>Toggle</button><button onClick={() => player.setSleepTimer(15)}>Sleep 15</button><button onClick={() => player.setSleepTimer(30)}>Sleep 30</button><button onClick={() => player.setSleepTimer(null)}>Cancel sleep</button><output data-testid="sleep">{String(player.sleepTimer)}</output><span>{player.current?.title}</span><output data-testid="loading">{String(player.loading)}</output>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
 }
 
 function Clock() {
@@ -165,4 +165,45 @@ it("does not stop playback from a cancelled or superseded sleep timer", async ()
     expect(audio.pause).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("sleep")).toHaveTextContent("null");
   } finally { vi.useRealTimers(); }
+});
+
+
+it("registers only available media-session queue actions, including same-track queue changes", async () => {
+  const actions = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+  const session = { metadata: null as MediaMetadata | null, setActionHandler: vi.fn((action: MediaSessionAction, handler: MediaSessionActionHandler | null) => actions.set(action, handler)) };
+  const previousSession = Object.getOwnPropertyDescriptor(navigator, "mediaSession");
+  class TestMetadata { constructor(public readonly data: MediaMetadataInit) {} }
+  vi.stubGlobal("MediaMetadata", TestMetadata);
+  Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+  try {
+    const audio = await open();
+    await act(async () => { fireEvent.click(screen.getByText("Audio A")); });
+    expect(actions.get("previoustrack")).toBeNull();
+    expect(actions.get("nexttrack")).toBeTypeOf("function");
+    for (const action of ["play", "pause", "seekbackward", "seekforward", "seekto"] as const) expect(actions.get(action)).toBeTypeOf("function");
+    await act(async () => { actions.get("nexttrack")?.({ action: "nexttrack" }); });
+    expect(audio.src).toBe(b.audioUrl);
+    expect(screen.getByText("Episode B")).toBeVisible();
+    expect(actions.get("previoustrack")).toBeTypeOf("function");
+    expect(actions.get("nexttrack")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("Solo B")); });
+    expect(audio.src).toBe(b.audioUrl);
+    expect(actions.get("previoustrack")).toBeNull();
+    expect(actions.get("nexttrack")).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByText("Audio B")); });
+    expect(actions.get("previoustrack")).toBeTypeOf("function");
+    expect(actions.get("nexttrack")).toBeNull();
+    await act(async () => { actions.get("previoustrack")?.({ action: "previoustrack" }); });
+    expect(audio.src).toBe(a.audioUrl);
+    expect(actions.get("previoustrack")).toBeNull();
+    expect(actions.get("nexttrack")).toBeTypeOf("function");
+    cleanup();
+    expect([...actions.values()].every(handler => handler === null)).toBe(true);
+    expect(session.metadata).toBeNull();
+  } finally {
+    cleanup();
+    if (previousSession) Object.defineProperty(navigator, "mediaSession", previousSession);
+    else Reflect.deleteProperty(navigator, "mediaSession");
+    vi.unstubAllGlobals();
+  }
 });
