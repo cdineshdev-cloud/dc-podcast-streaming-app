@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type PointerEvent } from "react";
+import { hasKnownDuration, playbackPositionText } from "./playback-controls";
 
 export function usePlaybackScrub(track: string | undefined, time: number, duration: number, seek: (seconds: number) => void) {
   const drag = useRef<{ track: string | undefined; pointer: number; target: number | null } | null>(null);
@@ -25,9 +26,11 @@ export function usePlaybackScrub(track: string | undefined, time: number, durati
       setPreview({ track, time: target });
     } else seek(target);
   }
-  const position = Math.min(Math.max(0, preview && preview.track === track ? preview.time : time), duration || 1);
+  const max = hasKnownDuration(duration) ? duration : 1;
+  const rawPosition = preview && preview.track === track ? preview.time : time;
+  const position = Math.min(Math.max(0, Number.isFinite(rawPosition) ? rawPosition : 0), max);
   return { position, inputProps: {
-    value: position, max: duration || 1, onChange, onPointerDown,
+    value: position, max, "aria-valuetext": playbackPositionText(position, duration), onChange, onPointerDown,
     onPointerUp: (event: PointerEvent<HTMLInputElement>) => finish(event, true),
     onPointerCancel: (event: PointerEvent<HTMLInputElement>) => finish(event, false),
     onLostPointerCapture: (event: PointerEvent<HTMLInputElement>) => finish(event, false),

@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { ChevronUp, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
+import { displayRemainingTime, queueNavigation } from "./playback-controls";
 
 export function MiniPlayer() {
   const player = usePlayer();
@@ -13,6 +14,8 @@ export function MiniPlayer() {
   const duration = progress.duration || player.current?.duration || 0;
   const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
+  const queue = player.queue, currentId = player.current?.id;
+  const { canPrevious, canNext } = useMemo(() => queueNavigation(queue, currentId), [queue, currentId]);
   // Mute is temporary, not a volume reset. Keep a safe session-local
   // fallback if the listener opens the app with a saved volume of zero.
   const lastAudibleVolume = useRef(0.5);
@@ -37,16 +40,16 @@ export function MiniPlayer() {
       </button>
       <div className="player-center">
         <div className="player-controls">
-          <button onClick={() => void player.previous()} aria-label="Previous episode"><SkipBack /></button>
+          <button onClick={() => { if (canPrevious) void player.previous(); }} aria-label="Previous episode" aria-disabled={!canPrevious || undefined}><SkipBack /></button>
           <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /><small>10</small></button>
           <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>{playRequested ? <Pause /> : <Play />}</button>
           <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /><small>10</small></button>
-          <button onClick={() => void player.next()} aria-label="Next episode"><SkipForward /></button>
+          <button onClick={() => { if (canNext) void player.next(); }} aria-label="Next episode" aria-disabled={!canNext || undefined}><SkipForward /></button>
         </div>
         <div className="player-progress">
-          <span>{formatTime(scrub.position)}</span>
+          <span aria-hidden="true">{formatTime(scrub.position)}</span>
           <input type="range" min="0" {...scrub.inputProps} aria-label="Playback position" />
-          <span>-{formatTime(Math.max(0, duration - scrub.position))}</span>
+          <span aria-hidden="true">{displayRemainingTime(scrub.position, duration)}</span>
         </div>
       </div>
       <div className="volume-control">
