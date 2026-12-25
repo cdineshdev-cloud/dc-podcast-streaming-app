@@ -36,15 +36,15 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><Headphones /><h3>{title}</h3><p>{text}</p></div>;
 }
 
-export function PodcastApp() {
-  return <PodcastListener {...useCatalog()} />;
+export function PodcastApp({ embedded = false }: { embedded?: boolean } = {}) {
+  return <PodcastListener {...useCatalog()} embedded={embedded} />;
 }
 
-export function PodcastListener({ catalog, loading, error }: ReturnType<typeof useCatalog>) {
+export function PodcastListener({ catalog, loading, error, embedded = false }: ReturnType<typeof useCatalog> & { embedded?: boolean }) {
   const player = usePlayer();
   const [adminPrompt, setAdminPrompt] = useState(false);
   useEffect(() => {
-    if (!isFirebaseConfigured) return;
+    if (embedded || !isFirebaseConfigured) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("admin") !== "1") return;
     const id = window.setTimeout(() => {
@@ -53,8 +53,9 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
       setAdminPrompt(true);
     }, 0);
     return () => window.clearTimeout(id);
-  }, []);
+  }, [embedded]);
   const openAdmin = (event: { preventDefault: () => void }) => {
+    if (embedded) { event.preventDefault(); return; }
     if (!isFirebaseConfigured) return;
     event.preventDefault();
     setAdminPrompt(true);
@@ -63,27 +64,28 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
   const [searchText, setSearchText] = useState("");
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
-    if (shortcut !== "search" && shortcut !== "downloads") return;
+    if (embedded || (shortcut !== "search" && shortcut !== "downloads")) return;
     const frame = requestAnimationFrame(() => setView({ type: shortcut }));
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [embedded]);
 
   const [offlinePlaylists, setOfflinePlaylists] = useState<OfflinePlaylist[]>([]);
   const [batch, setBatch] = useState<{ id: string; done: number; total: number } | null>(null);
   const [batchNotice, setBatchNotice] = useState<{ id: string; text: string } | null>(null);
 
   useEffect(() => {
+    if (embedded) return;
     let cancelled = false;
     void getOfflinePlaylists().then((items) => {
       if (!cancelled) setOfflinePlaylists((current) => [...current, ...items.filter((item) => !current.some((saved) => saved.id === item.id))]);
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
+  }, [embedded]);
 
   const downloadIndex = useMemo(() => new Map(player.downloads.map((item) => [item.episodeId, item])), [player.downloads]);
 
   async function downloadPlaylist(playlist: OfflinePlaylist, episodes: Episode[]) {
-    if (batch || !playlist.tracks.length) return;
+    if (embedded || batch || !playlist.tracks.length) return;
     setBatchNotice(null);
     setBatch({ id: playlist.id, done: 0, total: playlist.tracks.length });
     const byId = new Map(episodes.map((episode) => [episode.id, episode]));
@@ -144,14 +146,14 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
   }, [catalog.playlists, searchText]);
 
   function episodeList(items: Episode[], emptyTitle = "Nothing here yet", emptyText = "New episodes will appear here.") {
-    return items.length ? <div className="episode-list">{items.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={items} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
+    return items.length ? <div className="episode-list">{items.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={items} embedded={embedded} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
   }
 
   function renderHome() {
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
-        <p className="home-playlists-tip">Download pannitu kealunga bandwidth poirum 🥺</p>
+        <p className="home-playlists-tip">{embedded ? "Online listening · Open Pod separately for offline downloads." : "Download pannitu kealunga bandwidth poirum 🥺"}</p>
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
@@ -219,7 +221,7 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
       <button className="playlist-back" onClick={() => setView({ type: "home" })}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
-      {offline.tracks.length ? <div className="playlist-download-controls">
+      {!embedded && offline.tracks.length ? <div className="playlist-download-controls">
         {ready && !activeBatch ? (
           <button className="playlist-back playlist-download is-ready" onClick={() => setView({ type: "offlinePlaylist", playlistId })}><CircleCheck aria-hidden="true" /> Downloaded · Open offline</button>
         ) : (
@@ -231,16 +233,17 @@ export function PodcastListener({ catalog, loading, error }: ReturnType<typeof u
     </section>;
   }
 
+  const visibleNav = embedded ? navItems.filter(item => item.type !== "downloads") : navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
   const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
     <div className={player.current ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel /><Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions"><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link><ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
-      <nav className="mobile-nav" aria-label="Mobile navigation">{navItems.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
-      <MiniPlayer /><NowPlaying />
-      {adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel />{!embedded && <Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link>}<small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link></>}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
+      <nav className="mobile-nav" aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
+      <MiniPlayer /><NowPlaying embedded={embedded} />
+      {!embedded && adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
     </div>
   );
 }

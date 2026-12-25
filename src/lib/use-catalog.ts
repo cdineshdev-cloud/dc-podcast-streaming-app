@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
-import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
+import { getPublicFirestore, isFirebaseConfigured } from "@/lib/firebase/client";
 import type { Catalog } from "@/types/podcast";
 
 const EMPTY_CATALOG: Catalog = { categories: [], podcasts: [], playlists: [], episodes: [] };
@@ -21,7 +21,7 @@ export function useCatalog() {
     }, 12000);
     const disposers: (() => void)[] = [];
     try {
-      const { firestore } = getFirebaseClient();
+      const firestore = getPublicFirestore();
       for (const name of sections) {
         // Keep the published filter for Firestore rules; sort locally to avoid a composite index.
         const visible = query(collection(firestore, name), where("status", "==", "published"));
