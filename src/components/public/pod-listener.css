@@ -163,6 +163,10 @@
   background: radial-gradient(ellipse at 50% 10%, var(--surface-3), transparent 55%), var(--bg);
 }
 .app-shell .now-playing header { font-size: 15px; }
+/* The Dusk circular fallback artwork is decorative. Its duplicated title
+ * can be clipped by the record edge; the complete heading remains below. */
+:root[data-theme="dusk"] .app-shell .now-playing-body .cover-hero > span { display: none; }
+
 :root:is([data-theme="light"],[data-theme="dark"]) .app-shell :is(.now-playing .cover-hero,.mini-player .cover-mini) {
   --pod-theme-cover: linear-gradient(140deg,#c43f72,#7d265f 55%,#422c65);
   --pod-theme-cover-ink: #fff;

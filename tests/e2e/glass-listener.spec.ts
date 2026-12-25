@@ -55,6 +55,8 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   const mini = page.getByRole("region", { name: "Audio player" });
   await expect(mini).toBeVisible();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentSrc.startsWith("blob:") && audio.duration >= 40 && !audio.paused)).toBe(true);
+  const summary = mini.getByRole("button", { name: "Open Now Playing", exact: true });
+  await expect(summary).toHaveAccessibleDescription(title + " Downloaded for offline listening.");
   await expect(mini).toHaveCSS("background-color", "rgba(255, 255, 255, 0.87)");
   await expect(mini).toHaveCSS("backdrop-filter", /blur\(12px\)/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -67,7 +69,8 @@ test("glass listener adapts the real mini-player and desktop artwork without los
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
     await next.click();
-    await expect(mini.getByRole("button", { name: "Open Now Playing" }).locator("strong")).toHaveText(nextTitle);
+    await expect(summary.locator("strong")).toHaveText(nextTitle);
+    await expect(summary).toHaveAccessibleDescription(new RegExp(nextTitle));
   }
   const trigger = mini.getByRole("button", { name: "Open Now Playing" });
   await trigger.click();

@@ -71,6 +71,12 @@ test("Now Playing scrubs offline, closes by keyboard and fits the listener viewp
   await expect(dialog).toBeVisible();
   await expect(page.locator(".app-shell")).toHaveClass(/has-player/);
   await expect(dialog.locator(".cover-hero")).toHaveCSS("border-radius", "50%");
+  // The circular Dusk artwork must not clip its duplicate fallback caption.
+  // The complete, accessible authored title remains the actual heading below.
+  const decorativeCaption = dialog.locator(".cover-hero > span");
+  await expect(decorativeCaption).toHaveCount(1);
+  await expect(decorativeCaption).toBeHidden();
+  await expect(dialog.getByRole("heading", { name: title, exact: true })).toBeVisible();
   await expect(dialog.getByRole("slider", { name: "Playback position" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Close Now Playing" })).toBeFocused();
   const slider = dialog.getByRole("slider", { name: "Playback position" });

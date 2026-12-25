@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import { ChevronUp, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
@@ -10,6 +10,7 @@ import { displayRemainingTime, queueNavigation } from "./playback-controls";
 
 export function MiniPlayer() {
   const player = usePlayer();
+  const summaryDescriptionId = useId();
   const progress = usePlayerProgress();
   const duration = progress.duration || player.current?.duration || 0;
   const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
@@ -33,9 +34,9 @@ export function MiniPlayer() {
   if (!player.current) return null;
   return (
     <section className="mini-player" aria-label="Audio player">
-      <button className="now-playing-summary" onClick={player.toggleExpanded} aria-label="Open Now Playing" aria-haspopup="dialog">
+      <button className="now-playing-summary" onClick={player.toggleExpanded} aria-label="Open Now Playing" aria-describedby={summaryDescriptionId} aria-haspopup="dialog">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="mini" />
-        <span><strong>{player.current.title}</strong>{player.playbackError ? <small role="status">Playback unavailable. Tap Play to retry.</small> : player.loading ? <small role="status">Buffering…</small> : player.current.description.trim() !== player.current.title.trim() ? <small>{player.current.description}</small> : null}</span>
+        <span id={summaryDescriptionId}><strong>{player.current.title}</strong>{player.playbackError ? <small role="status">Playback unavailable. Tap Play to retry.</small> : player.loading ? <small role="status">Buffering…</small> : player.current.description.trim() !== player.current.title.trim() ? <small>{player.current.description}</small> : null}</span>
         <ChevronUp aria-hidden="true" />
       </button>
       <div className="player-center">
