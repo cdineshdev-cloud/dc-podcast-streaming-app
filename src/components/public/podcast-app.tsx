@@ -1,5 +1,6 @@
 "use client";
 
+import "./pod-listener.css";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, Settings, UserRound } from "lucide-react";

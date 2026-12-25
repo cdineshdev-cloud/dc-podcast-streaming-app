@@ -14,7 +14,7 @@ import { GET, POST } from "@/app/api/admin/content/route";
 
 function createPlaylist() {
   return new Request("https://pod.example.invalid/api/admin/content", {
-    method: "POST", body: JSON.stringify({ action:"create",entity:"playlist",data:{
+    method: "POST", headers: { origin: "https://pod.example.invalid", "Content-Type": "application/json" }, body: JSON.stringify({ action:"create",entity:"playlist",data:{
       podcastId:"fixture-series",title:"Fixture playlist",description:"Synthetic normal edit",order:1,status:"draft",
     } }),
   });
@@ -36,6 +36,7 @@ it("commits normal content creation and its audit record together",async()=>{
   mock.batchCommit.mockResolvedValue([]);
   const response=await POST(createPlaylist());
   expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(await response.json()).toEqual({ok:true,id:"fixture-playlist"});
   expect(mock.batchCreate).toHaveBeenNthCalledWith(1,expect.objectContaining({id:"fixture-playlist"}),expect.objectContaining({title:"Fixture playlist"}));
   expect(mock.batchCreate).toHaveBeenNthCalledWith(2,expect.objectContaining({id:"fixture-audit"}),expect.objectContaining({entityId:"fixture-playlist",action:"create"}));
@@ -48,13 +49,16 @@ it("does not report success or expose backend diagnostics when a batch fails",as
   mock.batchCommit.mockRejectedValue(new Error("fixture private provider detail"));
   const response=await POST(createPlaylist());
   expect(response.status).toBe(503);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(JSON.stringify(await response.json())).not.toContain("fixture private");
   expect(mock.directCreate).not.toHaveBeenCalled();
 });
 
 it("rejects ordinary unauthenticated admin reads and writes before touching storage",async()=>{
   mock.requireAdmin.mockRejectedValue(new Error("UNAUTHORIZED"));
-  expect((await GET()).status).toBe(401);
-  expect((await POST(createPlaylist())).status).toBe(401);
+  for (const result of [await GET(), await POST(createPlaylist())]) {
+    expect(result.status).toBe(401);
+    expect(result.headers.get("cache-control")).toBe("private, no-store");
+  }
   expect(mock.firebase).not.toHaveBeenCalled();
 });

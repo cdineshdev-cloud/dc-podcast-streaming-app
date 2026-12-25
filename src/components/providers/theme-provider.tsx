@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import { podThemeColors, readPodTheme, themeCookie, themeStorageKey, type PodTheme } from "@/lib/pod-themes";
+import { podThemeColors, readPodTheme, resolvePodTheme, themeCookie, themeStorageKey, type PodTheme } from "@/lib/pod-themes";
 
 export { podThemes, type PodTheme } from "@/lib/pod-themes";
 
@@ -35,9 +35,11 @@ function rememberCookie(theme: PodTheme) {
 
 function applyTheme(theme: PodTheme) {
   const root = document.documentElement;
-  if (root.dataset.theme !== theme) root.dataset.theme = theme;
+  const effective = resolvePodTheme(theme, typeof window.matchMedia !== "function" || window.matchMedia("(prefers-color-scheme: dark)").matches);
+  if (root.dataset.themePreference !== theme) root.dataset.themePreference = theme;
+  if (root.dataset.theme !== effective) root.dataset.theme = effective;
   for (const tag of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
-    if (tag.content !== podThemeColors[theme]) tag.content = podThemeColors[theme];
+    if (tag.content !== podThemeColors[effective]) tag.content = podThemeColors[effective];
   }
 }
 
@@ -47,6 +49,17 @@ export function ThemeProvider({ children, initialTheme = "dark" }: { children: R
     rememberCookie(theme);
     applyTheme(theme);
   }, [theme]);
+
+  // The selected preference stays "system" across OS changes. Only the
+  // resolved palette changes; never persist the effective color as the choice.
+  useEffect(() => {
+    const media = typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : undefined;
+    const onChange = () => { if (currentTheme() === "system") applyTheme("system"); };
+    if (!media) return;
+    if (media.addEventListener) media.addEventListener("change", onChange);
+    else media.addListener(onChange);
+    return () => { if (media.removeEventListener) media.removeEventListener("change", onChange); else media.removeListener(onChange); };
+  }, []);
 
   // A streamed navigation can replace the theme metadata after React has rendered.
   // Keep the active browser color without touching any other metadata.

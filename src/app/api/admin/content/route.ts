@@ -1,7 +1,7 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { z } from "zod";
 import { movePlaylistItem } from "@/lib/playlist-order";
-import { NextResponse } from "next/server";
+import { adminJson, adminMutationError } from "@/lib/admin-response";
 import { requireAdmin } from "@/lib/auth";
 import { b2AudioPath } from "@/lib/b2-audio-format";
 import { checkB2Audio, removeB2Audio } from "@/lib/b2-audio";
@@ -23,18 +23,20 @@ export async function GET() {
       const snapshot = await firestore.collection(name).orderBy("order", "asc").get();
       return [entity, snapshot.docs.map((doc) => ({ id: doc.id, ...serialize(doc.data()) }))];
     }));
-    return NextResponse.json(Object.fromEntries(entries));
+    return adminJson(Object.fromEntries(entries));
   } catch (error) {
     const unauthorized = error instanceof Error && error.message === "UNAUTHORIZED";
-    return NextResponse.json({ error: unauthorized ? "Unauthorized" : "Couldn’t load the content library." }, { status: unauthorized ? 401 : 503 });
+    return adminJson({ error: unauthorized ? "Unauthorized" : "Couldn’t load the content library." }, unauthorized ? 401 : 503);
   }
 }
 
 export async function POST(request: Request) {
   try {
     const admin = await requireAdmin();
+    const invalid = adminMutationError(request);
+    if (invalid) return invalid;
     const input = contentRequestSchema.safeParse(await request.json().catch(() => null));
-    if (!input.success) return NextResponse.json({ error: "Invalid content request." }, { status: 400 });
+    if (!input.success) return adminJson({ error: "Invalid content request." }, 400);
     const parsed = input.data;
     const firestore = getFirebaseAdmin().firestore;
     const collection = firestore.collection(collectionNames[parsed.entity]);
@@ -45,14 +47,14 @@ export async function POST(request: Request) {
     });
 
     if (parsed.action === "delete") {
-      if (!id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
+      if (!id) return adminJson({ error: "Missing id." }, 400);
       if (parsed.entity === "podcast") {
         const children = await firestore.collection("playlists").where("podcastId", "==", id).limit(1).get();
-        if (!children.empty) return NextResponse.json({ error: "Move or delete this podcast's playlists first." }, { status: 409 });
+        if (!children.empty) return adminJson({ error: "Move or delete this podcast's playlists first." }, 409);
       }
       if (parsed.entity === "playlist") {
         const children = await firestore.collection("episodes").where("playlistId", "==", id).limit(1).get();
-        if (!children.empty) return NextResponse.json({ error: "Move or delete this playlist's episodes first." }, { status: 409 });
+        if (!children.empty) return adminJson({ error: "Move or delete this playlist's episodes first." }, 409);
       }
       if (parsed.entity === "episode") {
         const snapshot = await collection.doc(id).get();
@@ -66,12 +68,12 @@ export async function POST(request: Request) {
       await firestore.collection("adminAuditLogs").add(audit(id)).catch(() => {
         console.warn("Pod admin delete completed; audit entry unavailable.");
       });
-      return NextResponse.json({ ok: true, id });
+      return adminJson({ ok: true, id });
     } else {
       const checked = entitySchemas[parsed.entity].safeParse(parsed.data ?? {});
-      if (!checked.success) return NextResponse.json({ error: "Check the content fields and try again." }, { status: 400 });
+      if (!checked.success) return adminJson({ error: "Check the content fields and try again." }, 400);
       const validated = checked.data;
-      if (parsed.action === "update" && !id) return NextResponse.json({ error: "Missing id." }, { status: 400 });
+      if (parsed.action === "update" && !id) return adminJson({ error: "Missing id." }, 400);
       const ref = id && parsed.action === "update" ? collection.doc(id) : collection.doc();
       const changes: Record<string, unknown> = { ...validated };
       if (parsed.entity === "episode") {
@@ -93,12 +95,12 @@ export async function POST(request: Request) {
       else batch.update(ref, payload);
       batch.create(firestore.collection("adminAuditLogs").doc(), audit(ref.id));
       await batch.commit();
-      return NextResponse.json({ ok: true, id: ref.id });
+      return adminJson({ ok: true, id: ref.id });
     }
 
   } catch (error) {
-    if (error instanceof Error && error.message === "UNAUTHORIZED") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    return NextResponse.json({ error: "Couldn’t complete the content change. Refresh before trying again." }, { status: 503 });
+    if (error instanceof Error && error.message === "UNAUTHORIZED") return adminJson({ error: "Unauthorized" }, 401);
+    return adminJson({ error: "Couldn’t complete the content change. Refresh before trying again." }, 503);
   }
 }
 
@@ -112,8 +114,10 @@ const reorderSchema = z.object({
 export async function PATCH(request: Request) {
   try {
     await requireAdmin();
+    const invalid = adminMutationError(request);
+    if (invalid) return invalid;
     const body = reorderSchema.safeParse(await request.json().catch(() => null));
-    if (!body.success) return NextResponse.json({ error: "Invalid order request." }, { status: 400 });
+    if (!body.success) return adminJson({ error: "Invalid order request." }, 400);
     const { playlistId, episodeId, direction } = body.data;
     const firestore = getFirebaseAdmin().firestore;
     const episodes = firestore.collection("episodes");
@@ -126,11 +130,11 @@ export async function PATCH(request: Request) {
       for (const change of changes) transaction.update(episodes.doc(change.id), { order: change.order, updatedAt: FieldValue.serverTimestamp() });
       return "ok";
     });
-    if (outcome === "missing") return NextResponse.json({ error: "The episode is not in this playlist." }, { status: 404 });
-    if (outcome === "limit") return NextResponse.json({ error: "This playlist is too large to reorder." }, { status: 409 });
-    return NextResponse.json({ ok: true });
+    if (outcome === "missing") return adminJson({ error: "The episode is not in this playlist." }, 404);
+    if (outcome === "limit") return adminJson({ error: "This playlist is too large to reorder." }, 409);
+    return adminJson({ ok: true });
   } catch (error) {
     const unauthorized = error instanceof Error && error.message === "UNAUTHORIZED";
-    return NextResponse.json({ error: unauthorized ? "Unauthorized" : "Couldn't save the playlist order." }, { status: unauthorized ? 401 : 503 });
+    return adminJson({ error: unauthorized ? "Unauthorized" : "Couldn't save the playlist order." }, unauthorized ? 401 : 503);
   }
 }

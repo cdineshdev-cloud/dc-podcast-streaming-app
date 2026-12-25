@@ -11,6 +11,7 @@ const options: Record<PodTheme, { title: string; swatch: [string, string, string
   retro: { title: "Retro", swatch: ["#fff3d9", "#ffd35e", "#e783a8"] },
   sketch: { title: "Sketch", swatch: ["#fff", "#242424", "#d6d6d6"] },
   dusk: { title: "Dusk", swatch: ["#302e3b", "#ff947b", "#59649b"] },
+  system: { title: "System", swatch: ["#f4f7f4", "#090c0a", "#98a49d"] },
 };
 
 export function ThemePicker({ showLabel = false }: { showLabel?: boolean }) {

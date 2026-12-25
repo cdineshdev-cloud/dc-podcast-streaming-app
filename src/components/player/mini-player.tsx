@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { ChevronUp, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX } from "lucide-react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
@@ -12,6 +13,20 @@ export function MiniPlayer() {
   const duration = progress.duration || player.current?.duration || 0;
   const scrub = usePlaybackScrub(player.current ? player.current.id + ':' + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
+  // Mute is temporary, not a volume reset. Keep a safe session-local
+  // fallback if the listener opens the app with a saved volume of zero.
+  const lastAudibleVolume = useRef(0.5);
+  function changeVolume(value: number) {
+    if (value > 0) lastAudibleVolume.current = value;
+    else if (player.volume > 0) lastAudibleVolume.current = player.volume;
+    player.setVolume(value);
+  }
+  function toggleMute() {
+    if (player.volume > 0) {
+      lastAudibleVolume.current = player.volume;
+      player.setVolume(0);
+    } else player.setVolume(lastAudibleVolume.current);
+  }
   if (!player.current) return null;
   return (
     <section className="mini-player" aria-label="Audio player">
@@ -35,8 +50,8 @@ export function MiniPlayer() {
         </div>
       </div>
       <div className="volume-control">
-        <button onClick={() => player.setVolume(player.volume ? 0 : 1)} aria-label={player.volume ? "Mute" : "Unmute"}>{player.volume ? <Volume2 /> : <VolumeX />}</button>
-        <input type="range" min="0" max="1" step="0.05" value={player.volume} onChange={(event) => player.setVolume(Number(event.target.value))} aria-label="Volume" />
+        <button onClick={toggleMute} aria-label={player.volume ? "Mute" : "Unmute"}>{player.volume ? <Volume2 /> : <VolumeX />}</button>
+        <input type="range" min="0" max="1" step="0.05" value={player.volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" aria-valuetext={Math.round(player.volume * 100) + "%"} />
       </div>
     </section>
   );

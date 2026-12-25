@@ -22,6 +22,16 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Cover framework-generated errors/method responses as well as the
+        // routes' explicit no-store JSON responses.
+        source: "/api/admin/:path*",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
+        source: "/api/auth/session",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
         source: "/sw.js",
         headers: [
           { key: "Content-Type", value: "application/javascript; charset=utf-8" },

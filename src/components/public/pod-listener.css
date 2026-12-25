@@ -1,0 +1,299 @@
+/*
+ * Listener-only design: a quiet library with floating glass controls.
+ * The application artwork remains the focus. Focus, Retro, Sketch and Dusk
+ * retain their existing distinctive materials; only Light/Dark receive glass.
+ */
+.app-shell {
+  --pod-glass: var(--surface);
+  --pod-card: var(--surface);
+  --pod-glass-line: var(--line);
+  --pod-glass-shadow: 0 10px 24px #0002;
+  --pod-control-ink: var(--text);
+  min-width: 0;
+}
+:root[data-theme="light"] .app-shell {
+  --bg: #f7f7fa;
+  --surface: #fff;
+  --surface-2: #ececf2;
+  --surface-3: #dedfe8;
+  --text: #202027;
+  --muted: #646570;
+  --line: #20202720;
+  --accent: #be1848;
+  --accent-2: #a10b38;
+  --pod-accent-text: #a10b38;
+  --pod-glass: var(--surface);
+  --pod-glass-translucent: #ffffffde;
+  --pod-card: #ffffffde;
+  --pod-glass-line: #ffffffb3;
+  --pod-glass-shadow: 0 10px 32px #343c5d1a, 0 1px 4px #343c5d14;
+  --pod-control-ink: #fff;
+  background: radial-gradient(ellipse at 100% 5%, #f4dce64d, transparent 46%), radial-gradient(ellipse at 4% 95%, #dce3fa55, transparent 45%), var(--bg);
+}
+:root[data-theme="dark"] .app-shell {
+  --bg: #18181d;
+  --surface: #24242d;
+  --surface-2: #30303c;
+  --surface-3: #464656;
+  --text: #fcfcff;
+  --muted: #b8b8c5;
+  --line: #ecebff25;
+  --accent: #ff7696;
+  --accent-2: #ff9db1;
+  --pod-accent-text: #ff9db1;
+  --pod-glass: var(--surface);
+  --pod-glass-translucent: #292933e2;
+  --pod-card: #272732e6;
+  --pod-glass-line: #f4f3ff20;
+  --pod-glass-shadow: 0 10px 32px #0006, 0 1px 4px #0004;
+  --pod-control-ink: #240b13;
+  background: radial-gradient(ellipse at 100% 5%, #6334484d, transparent 46%), radial-gradient(ellipse at 5% 95%, #36375b55, transparent 45%), var(--bg);
+}
+.app-shell .content-wrap { min-width: 0; }
+.app-shell .home-playlists-title, .app-shell .page-title h1 {
+  font-size: clamp(30px, 4vw, 45px);
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+.app-shell .home-playlists .section-heading { margin-bottom: 24px; }
+.app-shell .page-title { padding-top: clamp(18px, 3vw, 32px); }
+.app-shell .section-heading h2 { font-size: clamp(22px, 3vw, 30px); letter-spacing: -.035em; }
+.app-shell :is(.player-controls,.volume-control,.full-controls,.now-playing header) button { min-width: 44px; min-height: 44px; }
+.app-shell :is(.episode-play,.playlist-back,.mobile-nav button,.sidebar nav button) { touch-action: manipulation; }
+
+/* Navigation and player share one floating surface treatment, rather than
+ * placing a large blur over the catalogue or the full playing artwork. */
+:root .app-shell .sidebar {
+  inset: 12px auto 12px 12px;
+  width: calc(var(--sidebar) - 24px);
+  padding: 20px 12px;
+  border: 1px solid var(--pod-glass-line);
+  border-radius: 22px;
+  background: var(--pod-glass);
+  box-shadow: var(--pod-glass-shadow);
+  backdrop-filter: none;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .sidebar {
+  background: var(--pod-glass);
+  border-color: var(--pod-glass-line);
+}
+.app-shell .brand { padding: 0 6px 26px; gap: 10px; }
+.app-shell .brand > span { width: 38px; height: 38px; border-radius: 13px; color: var(--theme-button-ink, var(--pod-control-ink)); box-shadow: none; }
+.app-shell .sidebar nav button { min-height: 44px; border-radius: 12px; font-weight: 650; }
+.app-shell .sidebar nav button.active { background: var(--surface-2); color: var(--text); }
+.app-shell .sidebar nav button.active svg { color: var(--pod-accent-text); }
+.app-shell .sidebar-footer a, .app-shell .sidebar-footer button { min-height: 44px; }
+.app-shell .topbar { min-height: 62px; background: linear-gradient(to bottom,var(--bg) 30%, transparent); }
+.app-shell .topbar-actions { gap: 10px; }
+.app-shell .topbar-actions button { width: 44px; height: 44px; }
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .topbar-actions button,
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mobile-admin-link {
+  background:var(--pod-glass); border-color:var(--pod-glass-line); box-shadow:0 2px 8px #0001;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .home-card-grid .catalog-card {
+  padding: 10px;
+  border-radius: 18px;
+  border: 1px solid var(--pod-glass-line);
+  background: var(--pod-card);
+  box-shadow: 0 2px 10px #0001;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .home-card-grid .catalog-card-copy {
+  padding: 11px 4px 4px;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .catalog-card-copy strong { font-size: 15px; line-height: 1.4; }
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .catalog-card-copy em { color: var(--muted); font-weight: 500; }
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .home-card-grid .cover-card {
+  border-radius: 12px;
+  box-shadow: 0 2px 10px #0002;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .home-card-grid .catalog-card:hover {
+    border-color: var(--pod-accent-text);
+    background: var(--surface);
+  }
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .episode-row {
+  border-radius: 12px;
+  border-bottom-color: var(--line);
+  padding-block: 12px;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .episode-row.is-current {
+  border-color: var(--line);
+  background: var(--surface-2);
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .episode-play:hover,
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .collection-hero button,
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .floating-play {
+  color: var(--pod-control-ink);
+}
+.app-shell .search-box { height: 48px; border-radius: 14px; }
+.app-shell .search-box input { min-width: 0; font-size: 16px; }
+.app-shell .search-box:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-shell .empty-state { min-height: 180px; border-style: solid; border-radius: 18px; }
+:root .app-shell .mini-player {
+  background: var(--pod-glass);
+  border-color: var(--pod-glass-line);
+  box-shadow: var(--pod-glass-shadow);
+  border-radius: 22px;
+  backdrop-filter: none;
+}
+@supports (backdrop-filter: blur(10px)) {
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell { --pod-glass: var(--pod-glass-translucent); }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mini-player {
+    backdrop-filter: blur(12px) saturate(1.15);
+  }
+}
+.app-shell .now-playing-summary { border-radius: 14px; min-width: 0; gap: 10px; }
+.app-shell .now-playing-summary > span { min-width: 0; gap: 2px; }
+.app-shell .now-playing-summary strong { font-size: 14px; line-height: 1.35; }
+.app-shell .now-playing-summary small { font-size: 12px; }
+.app-shell .player-progress, .app-shell .full-progress > div { font-variant-numeric: tabular-nums; }
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing {
+  background: radial-gradient(ellipse at 50% 10%, var(--surface-3), transparent 55%), var(--bg);
+}
+.app-shell .now-playing header { font-size: 15px; }
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell :is(.now-playing .cover-hero,.mini-player .cover-mini) {
+  --pod-theme-cover: linear-gradient(140deg,#c43f72,#7d265f 55%,#422c65);
+  --pod-theme-cover-ink: #fff;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing .cover-hero {
+  border-radius: 20px;
+  box-shadow: 0 12px 36px #0003;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-copy h2 {
+  font-size: clamp(24px, 4vw, 35px);
+  line-height: 1.18;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-tools button {
+  background: var(--pod-card);
+  color: var(--text);
+  border-radius: 13px;
+  border-color: var(--pod-glass-line);
+  font-size: 12px;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-tools button.active {
+  color: var(--pod-accent-text);
+  border-color: var(--pod-accent-text);
+}
+
+@media (min-width: 1000px) and (min-height: 600px) and (pointer: fine) {
+  /* On a regular desktop viewport, use the room for artwork and controls,
+   * rather than require scrolling down a narrow phone-sized column. */
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body {
+    width: min(1060px, 100%);
+    grid-template-columns: minmax(250px, .9fr) minmax(330px, 1fr);
+    align-items: center;
+    align-content: center;
+    column-gap: clamp(24px, 4vw, 60px);
+    row-gap: 20px;
+    padding: clamp(26px, 5vh, 54px) 32px 40px;
+  }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body .cover-hero {
+    width: 100%;
+    max-width: 460px;
+    grid-column: 1;
+    grid-row: 1 / span 8;
+    align-self: center;
+  }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body > :not(.cover-hero) {
+    grid-column: 2;
+  }
+}
+@media (max-width: 960px) {
+  :root .app-shell .sidebar { inset: 8px auto 8px 6px; width: calc(var(--sidebar) - 12px); padding-inline: 7px; }
+  .app-shell .brand { padding-inline: 0; }
+}
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  /* A fixed control strip retains its existing reserved workspace and safe
+   * inset maths. The visible capsule is inset inside it; no extra nav row. */
+  :root .app-shell .mobile-nav {
+    isolation: isolate;
+    border-top: 0;
+    background: transparent;
+    backdrop-filter: none;
+    padding-top: 9px;
+  }
+  .app-shell .mobile-nav::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    inset: 4px calc(8px + var(--pod-safe-right)) calc(5px + env(safe-area-inset-bottom)) calc(8px + var(--pod-safe-left));
+    border: 1px solid var(--pod-glass-line);
+    border-radius: 25px;
+    background: var(--pod-glass);
+    box-shadow: var(--pod-glass-shadow);
+  }
+  @supports (backdrop-filter: blur(10px)) {
+    :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mobile-nav::before { backdrop-filter: blur(10px) saturate(1.12); }
+  }
+  .app-shell .mobile-nav button { margin: 0 4px 4px; border-radius: 19px; min-width: 0; font-size: 10px; }
+  .app-shell .mobile-nav button.active { background: var(--surface-2); color: var(--pod-accent-text); }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .topbar {
+    background: var(--pod-glass);
+    backdrop-filter: none;
+  }
+  .app-shell .topbar { min-height: calc(62px + var(--pod-safe-top)); }
+  .app-shell .topbar-actions { gap: 6px; }
+  :root .app-shell .mini-player {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 8px;
+    padding: 7px 9px 23px;
+    border-radius: 20px;
+  }
+  .app-shell .mini-player .player-controls button:last-child { display: grid; }
+  .app-shell .mini-player .now-playing-summary small { max-width: 100%; }
+  .app-shell .mini-player .player-progress input { height: 18px; }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body {
+    gap: 18px;
+    padding-top: 14px;
+  }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body .cover-hero {
+    width: min(310px, 76vw, 40dvh);
+  }
+  .app-shell .now-playing .full-controls { gap: clamp(3px, 2vw, 10px); }
+}
+@media (orientation: landscape) and (min-width: 700px) and (max-height: 500px) and (pointer: coarse) {
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body {
+    width: min(980px, 100%);
+    grid-template-columns: minmax(140px, .7fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 18px;
+    padding-top: 12px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body .cover-hero {
+    grid-column: 1;
+    grid-row: 1 / span 8;
+    width: min(100%, 240px);
+    align-self: center;
+  }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-body > :not(.cover-hero) { grid-column: 2; }
+  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .now-playing-copy h2 { font-size: 22px; }
+  .app-shell .now-playing-tools { grid-template-columns: repeat(4, minmax(0,1fr)); }
+  .app-shell .now-playing-tools button { min-height: 48px; padding: 5px; }
+  .app-shell .player-options { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .app-shell .player-options label { min-height: 44px; padding: 5px 7px; }
+  .app-shell .player-options select { min-width: 0; max-width: 50%; padding: 5px; }
+}
+@media (max-width: 360px) {
+  .app-shell .mobile-nav button { margin-inline: 2px; font-size: 9px; }
+  .app-shell .topbar-actions { gap: 4px; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-theme] .app-shell {
+    --pod-glass: var(--surface);
+    --pod-card: var(--surface);
+    --pod-glass-line: var(--line);
+    --pod-glass-shadow: none;
+    background: var(--bg);
+  }
+  :root[data-theme] .app-shell :is(.sidebar,.mini-player),
+  :root[data-theme] .app-shell .mobile-nav::before {
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .app-shell .mobile-nav button.active, .app-shell .sidebar nav button.active { outline: 2px solid Highlight; outline-offset: -2px; }
+  .app-shell .mobile-nav::before { border: 1px solid CanvasText; }
+}

@@ -67,6 +67,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => clearWaiting, [clearWaiting]);
   const sleepRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sleepDeadline = useRef<{ at: number } | null>(null);
   const lastSavedRef = useRef<number>(0);
   const [current, setCurrent] = useState<Episode | null>(null);
   const [queue, setQueue] = useState<Episode[]>([]);
@@ -307,11 +308,31 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setSleepTimer = useCallback((minutes: number | null) => {
-    if (sleepRef.current) clearTimeout(sleepRef.current);
-    setSleepTimerState(minutes);
-    sleepRef.current = minutes ? setTimeout(() => { setSleepTimerState(null); void setPlayback(false); }, minutes * 60_000) : null;
+  const expireSleepTimer = useCallback((timerFired = false) => {
+    const deadline = sleepDeadline.current;
+    if (!deadline || (!timerFired && Date.now() < deadline.at)) return false;
+    sleepDeadline.current = null;
+    if (sleepRef.current !== null) clearTimeout(sleepRef.current);
+    sleepRef.current = null;
+    setSleepTimerState(null);
+    void setPlayback(false);
+    return true;
   }, [setPlayback]);
+
+  const setSleepTimer = useCallback((minutes: number | null) => {
+    if (minutes !== null && (!Number.isFinite(minutes) || minutes <= 0)) return;
+    if (sleepRef.current !== null) clearTimeout(sleepRef.current);
+    sleepRef.current = null;
+    const deadline = minutes === null ? null : { at: Date.now() + minutes * 60_000 };
+    sleepDeadline.current = deadline;
+    setSleepTimerState(minutes);
+    if (deadline !== null && minutes !== null) {
+      sleepRef.current = setTimeout(() => {
+        // A cleared/replaced timer must never pause a later session.
+        if (sleepDeadline.current === deadline) expireSleepTimer(true);
+      }, minutes * 60_000);
+    }
+  }, [expireSleepTimer]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -347,17 +368,24 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const checkpoint = () => { if (audioRef.current) journal(audioRef.current); };
-    const onHidden = () => { if (document.visibilityState === "hidden") checkpoint(); };
+    const reconcileDeadline = () => { expireSleepTimer(); };
+    const onVisibility = () => {
+      if (!expireSleepTimer() && document.visibilityState === "hidden") checkpoint();
+    };
     window.addEventListener("pagehide", checkpoint);
-    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pageshow", reconcileDeadline);
+    document.addEventListener("visibilitychange", onVisibility);
     return () => {
       invalidatePlayback();
       window.removeEventListener("pagehide", checkpoint);
-      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pageshow", reconcileDeadline);
+      document.removeEventListener("visibilitychange", onVisibility);
       if (source.current?.object) URL.revokeObjectURL(source.current.url);
-      if (sleepRef.current) clearTimeout(sleepRef.current);
+      if (sleepRef.current !== null) clearTimeout(sleepRef.current);
+      sleepRef.current = null;
+      sleepDeadline.current = null;
     };
-  }, [invalidatePlayback, journal]);
+  }, [expireSleepTimer, invalidatePlayback, journal]);
 
   const value = useMemo<PlayerContextValue>(() => ({
     current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
@@ -375,6 +403,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         preload="metadata"
         onPlaying={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
+          if (expireSleepTimer()) return;
           if (!wantsPlay.current) { audio.pause(); return; }
           clearWaiting();
           setPlaying(true);
@@ -409,7 +438,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }}
         onTimeUpdate={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
-          if (audio.seeking) return;
+          if (expireSleepTimer() || audio.seeking) return;
           const time = audio.currentTime;
           setCurrentTime(Math.floor(time));
           if (Math.abs(time - lastSavedRef.current) >= 5) journal(audio);
@@ -428,6 +457,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
         }}
         onEnded={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
+          if (expireSleepTimer()) return;
           const following = queueRef.current.findIndex((episode) => episode.id === selected.current?.id) + 1;
           if (repeat) {
             audio.currentTime = 0;

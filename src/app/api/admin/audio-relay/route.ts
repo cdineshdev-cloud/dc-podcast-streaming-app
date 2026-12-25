@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { NextResponse } from "next/server";
+import { adminJson as json, adminMutationError } from "@/lib/admin-response";
 import { requireAdmin } from "@/lib/auth";
 import { audioChunkBytes, audioChunkSize, relayMaxAudioBytes, validAudioJob } from "@/lib/b2-audio-chunks";
 import { assembleB2Audio, cleanB2Blocks, saveB2Block, uploadToB2 } from "@/lib/b2-audio";
@@ -7,16 +7,17 @@ import { audioType } from "@/lib/b2-audio-format";
 import { getFirebaseAdmin } from "@/lib/firebase/admin";
 
 export const maxDuration = 60;
-const json = (value: unknown, status = 200) => NextResponse.json(value, { status, headers: { "Cache-Control": "no-store" } });
 const maxAge = 20 * 60 * 1000;
 
 export async function POST(req: Request) {
   try {
     const admin = await requireAdmin();
-    if (!uploadToB2()) return json({ error: "Backblaze audio is not enabled." }, 503);
-    const origin = req.headers.get("origin");
-    if (origin !== new URL(req.url).origin) return json({ error: "Invalid upload origin." }, 403);
     const q = new URL(req.url).searchParams;
+    // Only the start step parses JSON; chunks are binary, finish/cancel
+    // have no request body. Every step uses the same exact-origin gate.
+    const invalid = adminMutationError(req, q.get("action") === "start");
+    if (invalid) return invalid;
+    if (!uploadToB2()) return json({ error: "Backblaze audio is not enabled." }, 503);
     const jobs = getFirebaseAdmin().firestore.collection("podAudioUploadJobs");
     const action = q.get("action");
     if (action === "start") {
