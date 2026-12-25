@@ -48,3 +48,8 @@ jobs:
         run: |
           node tests/native/pwa-shell-eviction.mjs public/sw.js
           node -e 'const report = require(process.env.POD_SHELL_REPORT); if (report.status !== "complete") throw new Error("Native partial-shell regression did not complete: " + report.status)'
+
+      - name: Configured production unauthenticated server route smoke
+        env:
+          POD_CONFIGURED_ROUTE_QA: "YES"
+        run: node tests/native/configured-admin-routes.mjs
