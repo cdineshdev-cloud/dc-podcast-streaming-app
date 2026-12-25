@@ -14,10 +14,60 @@ async function publicShell() {
   return (await current.match("/")) || previousMatch("/");
 }
 
+// Use the same direct asset discovery for installation and offline fallback.
+function shellAssets(html) {
+  const required = new Set();
+  const optional = new Set();
+  for (const [, value] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
+    const url = new URL(value, self.location.origin);
+    if (url.origin !== self.location.origin) continue;
+    if (url.pathname.startsWith("/_next/static/")) required.add(url.href);
+    else if (url.pathname.startsWith("/icons/")) optional.add(url.href);
+  }
+  return { required, optional };
+}
+
+const containsScript = (required) => [...required].some((url) => new URL(url).pathname.endsWith(".js"));
+
+function incompleteShell() {
+  return new Response('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pod · Offline setup</title><h1>Pod</h1><p>Offline app files are incomplete. Reconnect and open Pod again. Do not clear browser storage; your saved downloads have not been removed by this check.</p></html>', { status: 503, headers: {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
+
+// A cached HTML document is not a usable shell if its directly referenced
+// mandatory scripts/styles have been evicted. Exact previous-cache URLs are
+// still valid. This is not a transitive Next chunk manifest or byte audit.
+async function offlineShell() {
+  try {
+    const current = await caches.open(SHELL_CACHE);
+    const previous = (await caches.keys()).includes(PREVIOUS_SHELL_CACHE) ? await caches.open(PREVIOUS_SHELL_CACHE) : undefined;
+    for (const cache of [current, previous]) {
+      if (!cache) continue;
+      const response = await cache.match("/");
+      if (!response?.ok || response.redirected || !response.headers.get("Content-Type")?.includes("text/html")) continue;
+      const { required } = shellAssets(await response.clone().text());
+      if (!containsScript(required)) continue;
+      const entries = await Promise.all([...required].map(async (url) => (await current.match(url)) || previous?.match(url)));
+      if (entries.every((entry) => entry?.ok)) return response;
+    }
+  } catch { /* Cache unavailable: report a recoverable incomplete shell. */ }
+  return incompleteShell();
+}
+
 async function navigatePublic(request) {
-  const fallback = await publicShell().catch(() => undefined);
-  if (!fallback) return fetch(request);
-  if (self.navigator?.onLine === false) return fallback;
+  const cached = await publicShell().catch(() => undefined);
+  if (!cached) {
+    try { return await fetch(request); } catch { return incompleteShell(); }
+  }
+  // Avoid parsing/checking a cached shell before a successful online response.
+  let fallback;
+  const getFallback = () => fallback ??= offlineShell();
+  if (self.navigator?.onLine === false) return getFallback();
 
   // A device can have a link but no Internet. Do not stall an installed app's
   // launch indefinitely while waiting for a failing connection.
@@ -25,14 +75,14 @@ async function navigatePublic(request) {
   let timer;
   const deadline = new Promise((resolve) => {
     timer = setTimeout(() => {
-      resolve(fallback);
+      resolve(getFallback());
       controller.abort();
     }, NAVIGATION_TIMEOUT_MS);
   });
   const network = (async () => {
     try {
       const response = await fetch(request, { signal: controller.signal });
-      if (response.status >= 500 || response.type === "error") return fallback;
+      if (response.status >= 500 || response.type === "error") return getFallback();
       // The small, public SSR shell can arrive in chunks. A stalled body must
       // not leave the installed app on a blank page after headers arrived.
       // Preserve non-success/auth responses; never substitute cached content
@@ -40,7 +90,7 @@ async function navigatePublic(request) {
       if (response.ok && !response.redirected) await response.clone().arrayBuffer();
       return response;
     } catch {
-      return fallback;
+      return getFallback();
     }
   })();
   try {
@@ -58,15 +108,8 @@ self.addEventListener("install", (event) => {
       throw new Error("Public shell unavailable.");
     }
     const html = await response.clone().text();
-    const required = new Set();
-    const optional = new Set();
-    for (const [, value] of html.matchAll(/(?:src|href)="(\/[^"]+)"/g)) {
-      const url = new URL(value, self.location.origin);
-      if (url.origin !== self.location.origin) continue;
-      if (url.pathname.startsWith("/_next/static/")) required.add(url.href);
-      else if (url.pathname.startsWith("/icons/")) optional.add(url.href);
-    }
-    if (![...required].some((url) => new URL(url).pathname.endsWith(".js"))) {
+    const { required, optional } = shellAssets(html);
+    if (!containsScript(required)) {
       throw new Error("Public shell scripts unavailable.");
     }
     // Required code/styles must all succeed before publishing the shell. A

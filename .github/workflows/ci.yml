@@ -40,3 +40,11 @@ jobs:
           curl -fsS --max-time 5 http://127.0.0.1:3000/ >/dev/null
           BASE_URL=http://127.0.0.1:3000 npm run test:e2e -- --workers=2
 
+      - name: Native offline partial-shell eviction and recovery
+        env:
+          POD_SHELL_ALLOW: "YES"
+          POD_SHELL_EXPECT: "safe"
+          POD_SHELL_REPORT: ${{ runner.temp }}/pod-shell-eviction.json
+        run: |
+          node tests/native/pwa-shell-eviction.mjs public/sw.js
+          node -e 'const report = require(process.env.POD_SHELL_REPORT); if (report.status !== "complete") throw new Error("Native partial-shell regression did not complete: " + report.status)'
