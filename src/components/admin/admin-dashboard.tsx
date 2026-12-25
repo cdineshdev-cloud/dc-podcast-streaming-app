@@ -7,6 +7,7 @@ import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones
 import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
 import { uploadCloudinaryForm } from "@/lib/admin-upload-watchdog";
+import { requestUploadJson, uploadB2Relay } from "@/lib/admin-upload-request";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
@@ -18,32 +19,18 @@ interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playli
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
 
 async function mediaUpload(file: File, kind: "audio" | "image", progress: (value: number) => void, audioProvider?: AudioProvider): Promise<Record<string, unknown>> {
-  const signatureResponse = await fetch("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size, provider: audioProvider ?? "b2" } : {}) }) });
-  const signature = await signatureResponse.json();
-  if (!signatureResponse.ok) throw new Error(signature.error ?? "Could not authorize upload.");
-  if (signature.provider === "b2-relay") {
-    const api = "/api/admin/audio-relay";
-    const json = async (response: Response) => {
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error ?? "Backblaze upload did not finish.");
-      return result;
-    };
-    const start = await json(await fetch(`${api}?action=start`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: file.name, size: file.size }) }));
-    const job = encodeURIComponent(start.job);
-    if (!Number.isSafeInteger(start.chunkBytes) || start.chunkBytes < 1) throw new Error("Invalid audio upload response.");
-    try {
-      for (let offset = 0, part = 0; offset < file.size; offset += start.chunkBytes, part++) {
-        const end = Math.min(file.size, offset + start.chunkBytes);
-        await json(await fetch(`${api}?action=chunk&job=${job}&part=${part}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file.slice(offset, end) }));
-        progress(Math.min(95, Math.round(end / file.size * 95)));
-      }
-      const out = await json(await fetch(`${api}?action=finish&job=${job}`, { method: "POST" }));
-      progress(100);
-      return { b2AudioKey: out.key, secure_url: "/api/audio/pending", bytes: out.bytes, format: out.format, duration: await readAudioDuration(file) };
-    } catch (error) {
-      await fetch(`${api}?action=cancel&job=${job}`, { method: "POST" }).catch(() => undefined);
-      throw error;
-    }
+  const signature = await requestUploadJson("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size, provider: audioProvider ?? "b2" } : {}) }) }, "signature");
+  if (signature.provider === "b2-relay" && kind === "audio") return uploadB2Relay(file, progress, readAudioDuration);
+  // No provider request on an incomplete authorization response.
+  if (typeof signature.cloudName !== "string" || !signature.cloudName.trim() ||
+      signature.resourceType !== (kind === "audio" ? "video" : "image") ||
+      typeof signature.signature !== "string" || !signature.signature ||
+      typeof signature.apiKey !== "string" || !signature.apiKey ||
+      typeof signature.folder !== "string" || !signature.folder ||
+      typeof signature.public_id !== "string" || !signature.public_id ||
+      typeof signature.timestamp !== "number" || !Number.isFinite(signature.timestamp) ||
+      typeof signature.overwrite !== "boolean" || typeof signature.unique_filename !== "boolean") {
+    throw Error("Upload authorization response was incomplete. No media upload was started for this authorization request. Your selected file and details are kept.");
   }
   const form = new FormData();
   for (const key of ["timestamp", "folder", "public_id", "overwrite", "unique_filename", "signature", "apiKey"] as const) form.append(key === "apiKey" ? "api_key" : key, String(signature[key]));
