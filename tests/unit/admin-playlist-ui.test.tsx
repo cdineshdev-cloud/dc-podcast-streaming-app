@@ -60,7 +60,7 @@ it("focuses the edit title, saves metadata without uploading audio, and keeps er
   let saves = 0;
   const mockFetch = vi.fn(async (_: string, options?: RequestInit) => {
     if (options?.method === "POST" && ++saves === 1) return Response.json({ error: "Could not save." }, { status: 503 });
-    if (options?.method === "POST") return Response.json({ ok: true });
+    if (options?.method === "POST") return Response.json({ ok: true, id: episode.id });
     return Response.json(data);
   });
   vi.stubGlobal("fetch", mockFetch);
@@ -76,6 +76,10 @@ it("focuses the edit title, saves metadata without uploading audio, and keeps er
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Edited தமிழ்" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save.");
+    expect(screen.getByLabelText("Title")).toHaveValue("Edited தமிழ்");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh library" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled());
     expect(screen.getByLabelText("Title")).toHaveValue("Edited தமிழ்");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Changes saved.")).toBeVisible();
@@ -94,7 +98,7 @@ it("requires an explicit accessible deletion confirmation and keeps cancellation
       const payload = JSON.parse(String(options.body));
       expect(payload).toEqual({ action: "delete", entity: "playlist", id: "p2" });
       playlists.splice(1, 1);
-      return Response.json({ ok: true });
+      return Response.json({ ok: true, id: "p2" });
     }
     return Response.json({ category: [], podcast: [], playlist: playlists, episode: [] });
   });
