@@ -1,8 +1,24 @@
-const SHELL_CACHE = "dc-podcast-shell-v7";
-const PREVIOUS_SHELL_CACHE = "dc-podcast-shell-v6";
+const SHELL_CACHE = "dc-podcast-shell-v8";
+const PREVIOUS_SHELL_CACHE = "dc-podcast-shell-v7";
 const NAVIGATION_TIMEOUT_MS = 2500;
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
 const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
+
+// A browser may use unpartitioned storage/controller state in a same-Pod
+// iframe. Never read/write the standalone shell cache for an embed client.
+// This is a narrow per-request bypass, not unregistering or clearing caches.
+const isEmbedUrl = (value) => {
+  try {
+    const u = new URL(value);
+    return u.origin === self.location.origin && u.pathname.toLowerCase().replace(/\/$/, "") === "/embed/study-desktop";
+  } catch { return false; }
+};
+async function fromEmbed(event) {
+  if (isEmbedUrl(event.request.referrer)) return true;
+  try {
+    return !!event.clientId && isEmbedUrl((await self.clients.get(event.clientId))?.url);
+  } catch { return false; }
+}
 
 async function previousMatch(request) {
   if (!(await caches.keys()).includes(PREVIOUS_SHELL_CACHE)) return undefined;
@@ -149,6 +165,7 @@ self.addEventListener("fetch", (event) => {
   }
   if (staticAsset(url.pathname)) {
     event.respondWith((async () => {
+      if (await fromEmbed(event)) return fetch(request, { cache: "no-store" });
       const cache = await caches.open(SHELL_CACHE);
       const cached = await cache.match(request);
       if (cached) return cached;

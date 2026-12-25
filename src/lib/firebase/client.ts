@@ -14,9 +14,25 @@ const firebaseConfig = {
 export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
 
 let clientApp: FirebaseApp | undefined;
+let publicApp: FirebaseApp | undefined;
+const PUBLIC_CATALOG_APP = "pod-public-catalog";
+
+function configuredApp(): FirebaseApp {
+  if (!isFirebaseConfigured) throw new Error("Firebase public configuration is missing.");
+  clientApp = clientApp ?? (getApps().some(app => app.name === "[DEFAULT]") ? getApp() : initializeApp(firebaseConfig));
+  return clientApp;
+}
+
+/** Anonymous catalog loading does not initialize the Firebase Auth client. */
+export function getPublicFirestore(): Firestore {
+  if (!isFirebaseConfigured) throw new Error("Firebase public configuration is missing.");
+  // A named app isolates the public catalog even if another default Firebase
+  // client exists in this browsing partition with an authenticated admin.
+  publicApp ??= getApps().find(app => app.name === PUBLIC_CATALOG_APP) ?? initializeApp(firebaseConfig, PUBLIC_CATALOG_APP);
+  return getFirestore(publicApp);
+}
 
 export function getFirebaseClient(): { app: FirebaseApp; auth: Auth; firestore: Firestore } {
-  if (!isFirebaseConfigured) throw new Error("Firebase public configuration is missing.");
-  clientApp = clientApp ?? (getApps().length ? getApp() : initializeApp(firebaseConfig));
-  return { app: clientApp, auth: getAuth(clientApp), firestore: getFirestore(clientApp) };
+  const app = configuredApp();
+  return { app, auth: getAuth(app), firestore: getFirestore(app) };
 }

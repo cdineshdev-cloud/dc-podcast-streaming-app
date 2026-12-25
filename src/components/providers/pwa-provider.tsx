@@ -9,15 +9,15 @@ interface InstallPrompt extends Event {
 
 const OfflineContext = createContext(false);
 
-export function OfflineBanner() {
+export function OfflineBanner({ embedded = false }: { embedded?: boolean } = {}) {
   const offline = useContext(OfflineContext);
-  return offline ? <div className="offline-banner" role="status">Offline · Downloads are available</div> : null;
+  return offline ? <div className="offline-banner" role="status">{embedded ? "Offline · Open Pod separately for saved downloads" : "Offline · Downloads are available"}</div> : null;
 }
 
-export function PwaProvider({ children }: { children: React.ReactNode }) {
+export function PwaProvider({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => undefined);
+    if (!embedded && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => undefined);
     const sync = () => setOffline(!navigator.onLine);
     sync();
     window.addEventListener("online", sync);
@@ -26,7 +26,7 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
     };
-  }, []);
+  }, [embedded]);
   return <OfflineContext.Provider value={offline}>{children}</OfflineContext.Provider>;
 }
 

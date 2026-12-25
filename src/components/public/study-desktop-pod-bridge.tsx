@@ -1,0 +1,106 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
+import { makeStudyDesktopPodState, readStudyDesktopParentMessage, STUDY_DESKTOP_EMBED_PATH, STUDY_DESKTOP_ORIGIN } from "@/lib/study-desktop-embed";
+
+const validFrame = () => window.parent !== window && window.location.pathname === STUDY_DESKTOP_EMBED_PATH && window.location.search === "";
+
+/** Mounted only alongside the dedicated embedded public listener. Uses the
+ * existing player state/commands, with one bounded, fixed-message protocol.
+ * Never selects tracks or forwards any URLs, IDs, tokens, or records. */
+export function StudyDesktopPodBridge() {
+  const player = usePlayer();
+  const {current, queue, playing, loading, playbackError} = player;
+  const {currentTime, duration} = usePlayerProgress();
+  const snapshot = useMemo(() => makeStudyDesktopPodState({
+    current, queue, playing, loading, failed: !!playbackError, currentTime, duration,
+  }), [current, queue, playing, loading, playbackError, currentTime, duration]);
+  const latest = useRef({ player, snapshot });
+  // Report only committed React state, rather than mutating during a
+  // potentially interrupted render.
+  useEffect(() => { latest.current = { player, snapshot }; }, [player, snapshot]);
+
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const last = useRef({ payload: "", semantic: "", at: -Infinity });
+  const mounted = useRef(false);
+  const ready = useRef(false);
+  const activated = useRef(false);
+  const clear = useCallback(() => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  }, []);
+
+  const report = useCallback((force = false) => {
+    if (!mounted.current || !ready.current || !validFrame()) return;
+    const s = latest.current.snapshot;
+    const payload = JSON.stringify(s);
+    const semantic = JSON.stringify([s.playing, s.loading, s.failed, s.hasTrack, s.title, s.canPrevious, s.canNext, s.canSeek, s.durationSeconds]);
+    if (!force && payload === last.current.payload) { clear(); return; }
+    const now = performance.now();
+    const flush = () => {
+      clear();
+      if (!mounted.current || !ready.current || !validFrame()) return;
+      const next = latest.current.snapshot;
+      window.parent.postMessage(next, STUDY_DESKTOP_ORIGIN);
+      last.current = {
+        payload: JSON.stringify(next),
+        semantic: JSON.stringify([next.playing, next.loading, next.failed, next.hasTrack, next.title, next.canPrevious, next.canNext, next.canSeek, next.durationSeconds]),
+        at: performance.now(),
+      };
+    };
+    if (force || semantic !== last.current.semantic || now - last.current.at >= 1000) flush();
+    else if (timer.current === null) timer.current = setTimeout(flush, Math.max(0, 1000 - (now - last.current.at)));
+  }, [clear]);
+
+  useEffect(() => {
+    if (!validFrame()) return;
+    mounted.current = true;
+    const announce = () => {
+      ready.current = true;
+      window.parent.postMessage({ type: "study-desktop-pod-ready", v: 1 }, STUDY_DESKTOP_ORIGIN);
+      report(true);
+    };
+    const receive = (event: MessageEvent) => {
+      if (!mounted.current || !validFrame()) return;
+      const message = readStudyDesktopParentMessage(event, window.parent);
+      if (!message) return;
+      if (message.type === "study-desktop-pod-hello") { announce(); return; }
+      if (!ready.current) return;
+      // The existing provider owns actual play/pause semantics, including
+      // async track loading/cancellation and browser playback errors.
+      const active = latest.current.player;
+      if (!active.current) return;
+      // Host messages cannot manufacture trusted in-frame user activation.
+      // Require the first local play/interaction before remote commands that may start media.
+      if (!activated.current && message.action !== "pause" && message.action !== "seek") { report(true); return; }
+      let result: Promise<void>;
+      switch (message.action) {
+        case "play": result = active.setPlayback(true); break;
+        case "pause": result = active.setPlayback(false); break;
+        case "previous": if (!latest.current.snapshot.canPrevious) return; result = active.previous(); break;
+        case "next": if (!latest.current.snapshot.canNext) return; result = active.next(); break;
+        case "seek": if (!latest.current.snapshot.canSeek) return; active.seek(Math.min(message.seconds, latest.current.snapshot.durationSeconds ?? 0)); result = Promise.resolve(); break;
+      }
+      // A cross-origin browser may deny autoplay. Never claim playback
+      // succeeded: report current actual provider state, including failure.
+      void result.then(() => report(true), () => report(true));
+    };
+    const localActivation = (event: Event) => {
+      if (!event.isTrusted) return;
+      if (event instanceof KeyboardEvent && !["Enter", " "].includes(event.key)) return;
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest("button")) return;
+      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      activated.current = true;
+    };
+    document.addEventListener("click", localActivation, true);
+    document.addEventListener("keydown", localActivation, true);
+    window.addEventListener("message", receive);
+    // Readiness is a handshake, not an iframe load event.
+    return () => { mounted.current = false; ready.current = false; activated.current = false; clear(); window.removeEventListener("message", receive); document.removeEventListener("click", localActivation, true); document.removeEventListener("keydown", localActivation, true); };
+  }, [clear, report]);
+
+  useEffect(() => { report(); }, [report, snapshot]);
+  return null;
+}
