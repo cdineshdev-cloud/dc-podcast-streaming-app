@@ -1,10 +1,11 @@
 /*
  * Listener-only design: a quiet library with floating glass controls.
  * The application artwork remains the focus. Focus, Retro, Sketch and Dusk
- * retain their existing distinctive materials; only Light/Dark receive glass.
+ * retain their distinctive palettes while sharing restrained glass controls.
  */
 .app-shell {
   --pod-glass: var(--surface);
+  --pod-nav-glass: var(--pod-glass);
   --pod-card: var(--surface);
   --pod-glass-line: var(--line);
   --pod-glass-shadow: 0 10px 24px #0002;
@@ -24,6 +25,7 @@
   --pod-accent-text: #a10b38;
   --pod-glass: var(--surface);
   --pod-glass-translucent: #ffffffde;
+  --pod-nav-translucent: #ffffffc9;
   --pod-card: #ffffffde;
   --pod-glass-line: #ffffffb3;
   --pod-glass-shadow: 0 10px 32px #343c5d1a, 0 1px 4px #343c5d14;
@@ -43,11 +45,39 @@
   --pod-accent-text: #ff9db1;
   --pod-glass: var(--surface);
   --pod-glass-translucent: #292933e2;
+  --pod-nav-translucent: #292933cc;
   --pod-card: #272732e6;
   --pod-glass-line: #f4f3ff20;
   --pod-glass-shadow: 0 10px 32px #0006, 0 1px 4px #0004;
   --pod-control-ink: #240b13;
   background: radial-gradient(ellipse at 100% 5%, #6334484d, transparent 46%), radial-gradient(ellipse at 5% 95%, #36375b55, transparent 45%), var(--bg);
+}
+/* Preserve each optional palette: warm paper, monochrome sketch, focused
+ * charcoal and dusk violet. These are tint/material changes only, not new
+ * themes or a change to the user's stored selection. */
+:root[data-theme="retro"] .app-shell {
+  --pod-glass-translucent: #fff9ece0;
+  --pod-nav-translucent: #fff7e3ce;
+  --pod-card: var(--surface);
+  --pod-glass-line: #a98c776e;
+  --pod-glass-shadow: 0 8px 28px #70504a20, 0 1px 5px #70504a15;
+  background: radial-gradient(ellipse at 100% 0, #efacc64d, transparent 44%), radial-gradient(ellipse at 0 90%, #f9d98c55, transparent 52%), var(--bg);
+}
+:root[data-theme="focus"] .app-shell {
+  --pod-glass-translucent: #23221de5;
+  --pod-nav-translucent: #23221dd9;
+  --pod-glass-line: #a49b7b44;
+}
+:root[data-theme="sketch"] .app-shell {
+  --pod-glass-translucent: #ffffffe5;
+  --pod-nav-translucent: #ffffffd9;
+  --pod-glass-line: #56565366;
+}
+:root[data-theme="dusk"] .app-shell {
+  --pod-glass-translucent: #33313fe0;
+  --pod-nav-translucent: #33313fcc;
+  --pod-glass-line: #c9c2d244;
+  background: radial-gradient(ellipse at 100% 0, #59649b44, transparent 45%), var(--bg);
 }
 /* Light glass's UA rail is too faint (<3:1). Only this native playback
  * range gets a contrasting visual rail and thumb. Its native input value,
@@ -149,8 +179,8 @@
 .app-shell .topbar { min-height: 62px; background: linear-gradient(to bottom,var(--bg) 30%, transparent); }
 .app-shell .topbar-actions { gap: 10px; }
 .app-shell .topbar-actions button { width: 44px; height: 44px; }
-:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .topbar-actions button,
-:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mobile-admin-link {
+:root .app-shell .topbar-actions button,
+:root .app-shell .mobile-admin-link {
   background:var(--pod-glass); border-color:var(--pod-glass-line); box-shadow:0 2px 8px #0001;
 }
 :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .home-card-grid .catalog-card {
@@ -175,6 +205,13 @@
     background: var(--surface);
   }
 }
+/* A card's authored artwork and palette stay intact. Retro uses a warm
+ * subtle shadow rather than a dark offset outline around every tile. */
+:root[data-theme="retro"] .app-shell .home-card-grid .catalog-card {
+  border-radius: 18px; border-color: var(--pod-glass-line);
+  background: var(--pod-card); box-shadow: 0 3px 12px #70504a19;
+}
+:root[data-theme="retro"] .app-shell .home-card-grid .cover-card { border-radius: 12px; }
 :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .episode-row {
   border-radius: 12px;
   border-bottom-color: var(--line);
@@ -201,8 +238,9 @@
   backdrop-filter: none;
 }
 @supports (backdrop-filter: blur(10px)) {
-  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell { --pod-glass: var(--pod-glass-translucent); }
-  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mini-player {
+  :root[data-theme] .app-shell { --pod-glass: var(--pod-glass-translucent, var(--surface)); --pod-nav-glass: var(--pod-nav-translucent, var(--pod-glass)); }
+  :root[data-theme="retro"] .app-shell { --pod-card: #fff9eccf; }
+  :root .app-shell .mini-player {
     backdrop-filter: blur(12px) saturate(1.15);
   }
 }
@@ -278,7 +316,16 @@
     border-top: 0;
     background: transparent;
     backdrop-filter: none;
-    padding-top: 9px;
+    /* Capsule is inset 4px/5px; equal 5px inner gutters give a 53px
+     * target, including on safe-area devices. The old bottom margin of 4px
+     * extended the active paint 1px beyond the outer capsule border. */
+    padding-block: 9px calc(10px + env(safe-area-inset-bottom, 0px));
+    /* Equal slots for the four standalone buttons (or three already
+     * exposed in the embedded listener); no unused fourth column. */
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
   }
   .app-shell .mobile-nav::before {
     content: "";
@@ -288,15 +335,20 @@
     inset: 4px calc(8px + var(--pod-safe-right)) calc(5px + env(safe-area-inset-bottom)) calc(8px + var(--pod-safe-left));
     border: 1px solid var(--pod-glass-line);
     border-radius: 25px;
-    background: var(--pod-glass);
+    background: var(--pod-nav-glass);
     box-shadow: var(--pod-glass-shadow);
   }
   @supports (backdrop-filter: blur(10px)) {
-    :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .mobile-nav::before { backdrop-filter: blur(10px) saturate(1.12); }
+    :root .app-shell .mobile-nav::before { backdrop-filter: blur(12px) saturate(1.12); }
   }
-  .app-shell .mobile-nav button { margin: 0 4px 4px; border-radius: 19px; min-width: 0; font-size: 10px; }
+  .app-shell .mobile-nav button {
+    margin: 0 4px; border-radius: 19px; min-width: 0; min-height: 44px;
+    padding: 2px 2px; font-size: 11px; line-height: 1.15; gap: 3px;
+  }
+  .app-shell .mobile-nav button > span { min-width: 0; max-width: 100%; white-space: nowrap; }
+  .app-shell .mobile-nav button:focus-visible { outline-offset: -2px; }
   .app-shell .mobile-nav button.active { background: var(--surface-2); color: var(--pod-accent-text); }
-  :root:is([data-theme="light"],[data-theme="dark"]) .app-shell .topbar {
+  :root .app-shell .topbar {
     background: var(--pod-glass);
     backdrop-filter: none;
   }
@@ -344,12 +396,12 @@
   .app-shell .player-options select { min-width: 0; max-width: 50%; padding: 5px; }
 }
 @media (max-width: 360px) {
-  .app-shell .mobile-nav button { margin-inline: 2px; font-size: 9px; }
   .app-shell .topbar-actions { gap: 4px; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root[data-theme] .app-shell {
     --pod-glass: var(--surface);
+    --pod-nav-glass: var(--surface);
     --pod-card: var(--surface);
     --pod-glass-line: var(--line);
     --pod-glass-shadow: none;
@@ -361,6 +413,9 @@
   }
 }
 @media (forced-colors: active) {
+  :root[data-theme] .app-shell { --pod-glass: Canvas; --pod-nav-glass: Canvas; --pod-card: Canvas; --pod-glass-line: CanvasText; }
   .app-shell .mobile-nav button.active, .app-shell .sidebar nav button.active { outline: 2px solid Highlight; outline-offset: -2px; }
+  :root .app-shell .mobile-nav button.active { background: Highlight; color: HighlightText; forced-color-adjust: none; }
   .app-shell .mobile-nav::before { border: 1px solid CanvasText; }
 }
+
