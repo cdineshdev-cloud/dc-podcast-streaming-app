@@ -55,7 +55,7 @@ test("public navigation glass contains every selected control and retains access
  async function verify(theme:string,width:number,paint:boolean,solid=false){
   for(const name of names){
    const button=nav.getByRole("button",{name,exact:true});await(mobile?button.tap():button.click());await expect(button).toHaveAttribute("aria-current","page");
-   const g=await geometry(nav,mobile);console.log("POD_NAV_GEOMETRY",JSON.stringify({theme,width,active:name,mobile,...g}));
+   const g=await geometry(nav,mobile);console.log("POD_NAV_GEOMETRY",JSON.stringify({theme,requestedWidth:width,active:name,mobile,...g}));
    expect(g.overflow).toBe(false);expect(g.buttons).toHaveLength(4);expect(g.buttons.filter(b=>b.active).map(b=>b.name)).toEqual([name]);
    for(const b of g.buttons){
     expect(b.width).toBeGreaterThanOrEqual(43.9);expect(b.height).toBeGreaterThanOrEqual(43.9);expect(b.hit).toBe(true);expect(b.labelFits).toBe(true);
