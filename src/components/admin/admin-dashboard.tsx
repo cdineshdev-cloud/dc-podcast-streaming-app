@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
+import { audioType } from "@/lib/b2-audio-format";
 import { uploadCloudinaryForm } from "@/lib/admin-upload-watchdog";
 import { requestUploadJson, uploadB2Relay } from "@/lib/admin-upload-request";
 import { AdminContentError, mutateAdminContent, readAdminCatalog } from "@/lib/admin-content-request";
@@ -159,7 +160,12 @@ export function AdminDashboard({ email }: { email: string }) {
       const hasAudio = audio instanceof File && audio.size > 0;
       const audioProvider = form.get("audioProvider") === "cloudinary" ? "cloudinary" : "b2";
       if (entity === "episode" && !hasAudio && !priorEpisode?.audioUrl) throw new Error("Choose an audio file.");
-      if (entity === "episode" && hasAudio && audioProvider === "b2" && audio.size > relayMaxAudioBytes) throw new Error("Backblaze B2 accepts audio files up to 24 MB. Choose a smaller file or select Cloudinary.");
+      // Validate a proposed B2 replacement before transferring a cover or
+      // requesting any upload authorization. Keep the server checks too.
+      if (entity === "episode" && hasAudio && audioProvider === "b2") {
+        if (!audioType(audio.name)) throw new Error("Backblaze B2 supports MP3, M4A, AAC, OGG, OPUS, WAV, FLAC and WEBM audio files. Choose a supported file or select Cloudinary.");
+        if (audio.size > relayMaxAudioBytes) throw new Error("Backblaze B2 accepts audio files up to 24 MB. Choose a smaller file or select Cloudinary.");
+      }
       let coverUrl = editing?.coverUrl || "";
       const cover = form.get("coverFile");
       if (cover instanceof File && cover.size) {
