@@ -10,6 +10,7 @@ function getFirebaseAuthOrigin() {
 
 export function proxy(request: NextRequest) {
   const embedDocument = isStudyDesktopEmbedDocument({ pathname: request.nextUrl.pathname, search: request.nextUrl.search, method: request.method, headers: request.headers });
+  const youtubeDocument = request.nextUrl.pathname === "/youtube" && request.nextUrl.search === "" && ["GET", "HEAD"].includes(request.method) && !request.headers.has("rsc");
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const isDev = process.env.NODE_ENV === "development";
   const firebaseAuthOrigin = getFirebaseAuthOrigin();
@@ -22,7 +23,7 @@ export function proxy(request: NextRequest) {
     "img-src 'self' blob: data: https://res.cloudinary.com https://lh3.googleusercontent.com",
     `media-src 'self' blob: https://res.cloudinary.com${audioStorage}`,
     "font-src 'self' data:",
-    embedDocument ? "frame-src 'none'" : `frame-src 'self'${firebaseAuthOrigin}`,
+    embedDocument ? "frame-src 'none'" : youtubeDocument ? "frame-src https://www.youtube.com" : `frame-src 'self'${firebaseAuthOrigin}`,
     `connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com${firebaseAuthOrigin}${audioStorage}`,
     embedDocument ? "worker-src 'none'" : "worker-src 'self' blob:",
     "object-src 'none'",

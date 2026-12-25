@@ -1,0 +1,22 @@
+.youtube-panel { display:grid; grid-template-columns:minmax(0,1fr); gap: 16px; max-width: 900px; margin-inline:auto; min-width:0; }
+.youtube-panel .page-title { margin-block-end: 0; }
+.youtube-form { display:grid; gap:8px; }
+.youtube-form > div { display:flex; flex-wrap:wrap; gap:8px; }
+.youtube-form input { flex:1 1 185px; min-width:0; min-height:44px; padding:10px 12px; border-radius:12px; border:1px solid var(--line); background:var(--surface); color:var(--text); }
+.youtube-panel :is(button,a) { min-height:44px; display:inline-flex; align-items:center; justify-content:center; padding:9px 12px; border-radius:12px; gap:6px; }
+.youtube-panel button { background:var(--surface-2); color:var(--text); border:1px solid var(--line); }
+.youtube-panel button:disabled { opacity:.6; }
+.youtube-panel a { color:var(--text); text-decoration:underline; }
+.youtube-results { display:grid; gap:8px; min-width:0; }
+.youtube-results article,.youtube-selected,.youtube-privacy { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:12px; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.youtube-results article { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+.youtube-results article small { display:block; color:var(--muted); }
+.youtube-result-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.youtube-frame-box { width:100%; min-width:0; max-width:100%; height:clamp(200px, 45vw, 480px); display:grid; grid-template-columns:minmax(0,1fr); place-items:center; }
+.youtube-frame-box iframe { width:100%; min-width:0; max-width:100%; height:100%; border:0; min-height:200px; }
+.youtube-privacy summary { cursor:pointer; min-height:44px; }
+@media (max-width: 740px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .youtube-panel .youtube-result-actions { width:100%; }
+}
+
+.youtube-panel .youtube-attribution { background:#fff; color:#222; padding:12px; margin-block:4px; gap:12px; }

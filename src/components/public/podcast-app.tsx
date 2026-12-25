@@ -3,7 +3,7 @@
 import "./pod-listener.css";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, Settings, UserRound } from "lucide-react";
+import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, Settings, UserRound, PlaySquare } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
@@ -13,6 +13,7 @@ import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { AdminEmailDialog } from "@/components/admin/admin-email-dialog";
 import { isFirebaseConfigured } from "@/lib/firebase/client";
+import { useYoutubeAvailability } from "./youtube-availability";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -42,6 +43,7 @@ export function PodcastApp({ embedded = false }: { embedded?: boolean } = {}) {
 
 export function PodcastListener({ catalog, loading, error, embedded = false }: ReturnType<typeof useCatalog> & { embedded?: boolean }) {
   const player = usePlayer();
+  const youtube = useYoutubeAvailability(!embedded);
   const [adminPrompt, setAdminPrompt] = useState(false);
   useEffect(() => {
     if (embedded || !isFirebaseConfigured) return;
@@ -64,7 +66,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   const [searchText, setSearchText] = useState("");
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
-    if (embedded || (shortcut !== "search" && shortcut !== "downloads")) return;
+    if (embedded || (shortcut !== "search" && shortcut !== "downloads" && shortcut !== "library")) return;
     const frame = requestAnimationFrame(() => setView({ type: shortcut }));
     return () => cancelAnimationFrame(frame);
   }, [embedded]);
@@ -239,9 +241,9 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
 
   return (
     <div className={player.current ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}</nav><div className="sidebar-footer"><ThemePicker showLabel />{!embedded && <Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link>}<small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button onClick={() => location.assign("/youtube")}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel />{!embedded && <Link href="/admin" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><Settings /> Admin</Link>}<small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
       <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <><InstallPodButton /><Link className="mobile-admin-link" href="/admin" aria-label="Admin sign-in" prefetch={false} aria-haspopup="dialog" onNavigate={openAdmin}><UserRound aria-hidden="true" /></Link></>}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
-      <nav className="mobile-nav" aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}</nav>
+      <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button onClick={() => location.assign("/youtube")}><PlaySquare /><span>YouTube</span></button>}</nav>
       <MiniPlayer /><NowPlaying embedded={embedded} />
       {!embedded && adminPrompt ? <AdminEmailDialog onClose={() => setAdminPrompt(false)} /> : null}
     </div>

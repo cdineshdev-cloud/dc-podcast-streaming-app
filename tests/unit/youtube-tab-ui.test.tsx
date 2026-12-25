@@ -1,0 +1,65 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { YoutubeTab } from "@/components/public/youtube-tab";
+import type { YoutubeAvailability } from "@/lib/youtube-link";
+const state = vi.hoisted(() => ({ payload: { visible: true, available: false } as YoutubeAvailability }));
+vi.mock("@/components/public/youtube-availability", () => ({ useYoutubeAvailability: () => state.payload }));
+vi.mock("@/components/public/theme-picker", () => ({ ThemePicker: () => null }));
+vi.mock("next/image", () => ({ default: () => null }));
+const synthetic = "synthetic01";
+const fetchMock = vi.fn();
+let documentState: DocumentVisibilityState = "visible";
+const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+const originalRect = HTMLElement.prototype.getBoundingClientRect;
+beforeEach(() => {
+  state.payload = { visible: true, available: false }; vi.resetAllMocks(); vi.stubGlobal("fetch", fetchMock);
+  documentState = "visible"; Object.defineProperty(document, "visibilityState", { configurable: true, get: () => documentState });
+  Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => undefined });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 320, height: 200, left: 0, top: 0, right: 320, bottom: 200, x: 0, y: 0, toJSON: () => ({}) }));
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(private readonly callback: (entries: { isIntersecting: boolean; intersectionRatio: number }[]) => void) {}
+    observe() { queueMicrotask(() => this.callback([{ isIntersecting: true, intersectionRatio: 1 }])); }
+    disconnect() {}
+  });
+});
+afterEach(() => {
+  cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks();
+  if (originalVisibility) Object.defineProperty(document, "visibilityState", originalVisibility);
+  else Reflect.deleteProperty(document, "visibilityState");
+  if (originalScroll) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScroll);
+  else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  HTMLElement.prototype.getBoundingClientRect = originalRect;
+});
+it("missing provider config offers only explicit link fallback, and OFF hides all controls", () => {
+  const rendered = render(<YoutubeTab />);
+  expect(screen.getByLabelText("Search YouTube")).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: "https://music.youtube.com/watch?v=" + synthetic } });
+  expect(screen.getByRole("link", { name: "Open on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + synthetic);
+  expect(screen.getByRole("button", { name: /^Watch$/ })).toBeDisabled();
+  expect(rendered.container.querySelector("iframe")).toBeNull(); expect(fetchMock).not.toHaveBeenCalled();
+  state.payload = { visible: false, available: false }; rendered.rerender(<YoutubeTab />);
+  expect(screen.queryByLabelText("Search YouTube")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Open on YouTube" })).toBeNull();
+});
+it("explicit metadata approval is required for an official no-autoplay visible iframe; OFF removes it", async () => {
+  state.payload = { visible: true, available: true, contact: "privacy@example.invalid" };
+  // This is a synthetic ID; JSDOM does not load resources, and mocked fetch can
+  // only return metadata. No actual YouTube page/audio is requested.
+  fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: false }));
+  const rendered = render(<YoutubeTab />);
+  fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: synthetic } });
+  expect(fetchMock).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
+  await screen.findByText("Embedded playback is unavailable for this video.");
+  expect(rendered.container.querySelector("iframe")).toBeNull();
+  fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
+  await waitFor(() => expect(rendered.container.querySelector("iframe")).not.toBeNull());
+  const frame = rendered.container.querySelector("iframe")!;
+  expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + synthetic + "?autoplay=0&playsinline=1");
+  expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+  state.payload = { visible: false, available: false }; rendered.rerender(<YoutubeTab />);
+  expect(rendered.container.querySelector("iframe")).toBeNull();
+});

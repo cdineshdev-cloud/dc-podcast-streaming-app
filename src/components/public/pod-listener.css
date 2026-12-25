@@ -419,3 +419,9 @@
   .app-shell .mobile-nav::before { border: 1px solid CanvasText; }
 }
 
+
+/* The optional fifth tab uses the same equal auto-columns as the four/three
+ * existing listener tabs. At compact widths reclaim the inter-slot margin. */
+@media (max-width: 740px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .app-shell .mobile-nav.youtube-five-nav button { margin-inline: 0; }
+}
