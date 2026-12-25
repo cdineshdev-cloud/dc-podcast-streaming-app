@@ -12,12 +12,13 @@ vi.mock("@/lib/firebase/admin", () => ({
   isAllowedAdmin: firebase.isAllowedAdmin,
 }));
 
-import { POST } from "@/app/api/auth/session/route";
+import { POST, DELETE } from "@/app/api/auth/session/route";
 
-function request() {
+const site = "https://example.invalid";
+function request(headers: Record<string,string> = { origin: site, "Content-Type": "application/json" }) {
   return new Request("https://example.invalid/api/auth/session", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({ idToken: "fixture-token-".repeat(10) }),
   });
 }
@@ -29,6 +30,67 @@ beforeEach(() => {
 });
 
 describe("admin session responses", () => {
+  it("rejects cross-origin, same-site sibling, missing or null origins before Firebase, even with parseable text/plain JSON", async () => {
+    const untrusted: Record<string,string>[] = [
+      { origin: "https://other.invalid", "Content-Type": "text/plain" },
+      { origin: "https://sibling.example.invalid", "Content-Type": "application/json", "sec-fetch-site": "same-site" },
+      { "Content-Type": "application/json" },
+      { origin: "null", "Content-Type": "application/json" },
+      { origin: site, "Content-Type": "application/json", "sec-fetch-site": "cross-site" },
+      { origin: "http://example.invalid", "Content-Type": "application/json" },
+      { origin: "https://other.invalid", host: "example.invalid", "x-forwarded-host": "other.invalid", "Content-Type": "application/json" },
+      { origin: "https://example.invalid:444", host: "example.invalid", "Content-Type": "application/json" },
+    ];
+    for (const headers of untrusted) {
+      const response = await POST(request(headers));
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    expect(firebase.getFirebaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it("accepts the exact request Host when Next normalizes its internal URL hostname", async () => {
+    const actual = new Request("http://localhost:49291/api/auth/session", { method: "POST", headers: { origin: "http://127.0.0.1:49291", host: "127.0.0.1:49291", "sec-fetch-site": "same-origin", "Content-Type": "application/json" }, body: "{}" });
+    expect((await POST(actual)).status).toBe(400);
+    expect(firebase.getFirebaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it("requires JSON and rejects extra fields before token verification", async () => {
+    for (const contentType of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data"]) {
+      expect((await POST(request({ origin: site, "Content-Type": contentType }))).status).toBe(415);
+    }
+    const extra = new Request(site + "/api/auth/session", { method: "POST", headers: { origin: site, "Content-Type": "application/json" }, body: JSON.stringify({ idToken: "fixture-token-".repeat(10), arbitrary: true }) });
+    expect((await POST(extra)).status).toBe(400);
+    expect(firebase.getFirebaseAdmin).not.toHaveBeenCalled();
+  });
+
+  it("still creates a real route session cookie for same-origin approved recent verified sign-in", async () => {
+    firebase.isAllowedAdmin.mockReturnValue(true);
+    firebase.createSessionCookie.mockResolvedValue("synthetic-session-cookie");
+    const response = await POST(request({ origin: site, "sec-fetch-site": "same-origin", "Content-Type": "application/json; charset=UTF-8" }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("set-cookie")).toContain("test-session=synthetic-session-cookie");
+    expect(response.headers.get("set-cookie")).toContain("HttpOnly");
+    expect(firebase.verifyIdToken).toHaveBeenLastCalledWith(expect.any(String), true);
+    expect(firebase.createSessionCookie).toHaveBeenCalledOnce();
+  });
+
+  it("only clears the admin session on an explicit same-origin DELETE", async () => {
+    const untrusted: Record<string,string>[] = [{ origin: "https://other.invalid" }, {}, { origin: "null" }, { origin: site, "sec-fetch-site": "same-site" }];
+    for (const headers of untrusted) {
+      const response = await DELETE(new Request(site + "/api/auth/session", { method: "DELETE", headers }));
+      expect(response.status).toBe(403);
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
+    const response = await DELETE(new Request(site + "/api/auth/session", { method: "DELETE", headers: { origin: site, "sec-fetch-site": "same-origin" } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(response.headers.get("set-cookie")).toMatch(/test-session=;.*Max-Age=0/);
+    expect(firebase.getFirebaseAdmin).not.toHaveBeenCalled();
+  });
+
   it("returns 403 for a verified but unapproved Google account without creating a session", async () => {
     firebase.isAllowedAdmin.mockReturnValue(false);
     expect((await POST(request())).status).toBe(403);

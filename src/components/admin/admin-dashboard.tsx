@@ -1,8 +1,9 @@
 "use client";
 
+import "./pod-admin.css";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -94,6 +95,10 @@ export function AdminDashboard({ email }: { email: string }) {
   const [listPlaylistId, setListPlaylistId] = useState("");
   const [reordering, setReordering] = useState(false);
   const [editing, setEditing] = useState<EntityItem | null>(null);
+  const [deleting, setDeleting] = useState<{ item: EntityItem; entity: Entity } | null>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteTrigger = useRef<HTMLButtonElement | null>(null);
+  const deleteCancel = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [libraryFeedback, setLibraryFeedback] = useState<Feedback | null>(null);
@@ -191,13 +196,35 @@ export function AdminDashboard({ email }: { email: string }) {
     finally { inFlight.current = false; setBusy(false); setUploadProgress(0); setUploadPhase(null); }
   }
 
-  async function remove(item: EntityItem) {
-    if (!window.confirm(`Delete ${item.title}? This cannot be undone.`)) return;
-    if (inFlight.current) return;
+  async function remove() {
+    if (!deleting || inFlight.current) return;
+    const target = deleting;
+    deleteDialog.current?.close();
+    setDeleting(null);
     inFlight.current = true; setBusy(true); setLibraryFeedback(null);
-    try { await saveContent({ action: "delete", entity, id: item.id }); setLibraryFeedback({ text: "Deleted." }); }
+    try { await saveContent({ action: "delete", entity: target.entity, id: target.item.id }); setLibraryFeedback({ text: "Deleted." }); }
     catch (error) { setLibraryFeedback({ text: error instanceof Error ? error.message : "Delete failed.", error: true }); }
     finally { inFlight.current = false; setBusy(false); }
+  }
+
+  function requestDelete(item: EntityItem, trigger: HTMLButtonElement) {
+    if (inFlight.current || busy || reordering) return;
+    deleteTrigger.current = trigger;
+    setDeleting({ item, entity });
+  }
+
+  useEffect(() => {
+    const dialog = deleteDialog.current;
+    if (deleting && dialog && !dialog.open) {
+      dialog.showModal();
+      deleteCancel.current?.focus();
+    }
+  }, [deleting]);
+
+  function dismissDelete() {
+    setDeleting(null);
+    deleteTrigger.current?.focus();
+    deleteTrigger.current = null;
   }
 
   async function toggleStatus(item: EntityItem) {
@@ -232,10 +259,10 @@ export function AdminDashboard({ email }: { email: string }) {
   const items = entity === "playlist" ? data.playlist : sortPlaylistItems(data.episode.filter((item) => item.playlistId === activePlaylistId));
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod</strong></Link><nav><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
-      <main className="admin-main"><header><div><span className="eyebrow">Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><Link href="/" prefetch={false} aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
-        <section id="editor" className="admin-section">
-          <div className="admin-section-title"><Plus /><div><h2>{editing ? `Edit ${entity}` : `Add ${entity}`}</h2></div></div>
+      <aside className="admin-sidebar" aria-label="Administration navigation"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod <small>Admin</small></strong></Link><nav aria-label="Content sections"><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
+      <main className="admin-main"><header><div><span className="eyebrow admin-secure-badge"><ShieldCheck aria-hidden="true" /> Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><Link href="/" prefetch={false} aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
+        <section id="editor" className="admin-section" aria-labelledby="admin-editor-title">
+          <div className="admin-section-title"><span className="admin-section-icon"><Plus aria-hidden="true" /></span><div><h2 id="admin-editor-title">{editing ? `Edit ${entity}` : `Add ${entity}`}</h2><p>{editing ? "Update details or replace audio." : "Choose content type, add details, and save when ready."}</p></div></div>
           <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (
             <button type="button" key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value === "playlist" ? "Playlists" : "Episodes"}</button>
           ))}</div>
@@ -257,15 +284,26 @@ export function AdminDashboard({ email }: { email: string }) {
           ) : uploadPhase === "save" ? <p className="admin-field-hint" role="status">Saving details…</p> : null}
           {feedback ? <p className="form-message" role={feedback.error ? "alert" : "status"}>{feedback.text}</p> : null}
         </form></section>
-        <section id="library" className="admin-section"><div className="admin-section-title"><FolderTree /><div><h2>Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}{catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
+        <section id="library" className="admin-section" aria-labelledby="admin-library-title"><div className="admin-section-title"><span className="admin-section-icon"><FolderTree aria-hidden="true" /></span><div><h2 id="admin-library-title">Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}{catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
         {catalogState === "error" ? <div className="admin-load-error"><p role="alert">Couldn’t load content.</p><button type="button" disabled={busy || reordering} onClick={() => { setCatalogState("loading"); void load(); }}>Retry</button></div> : null}
         {catalogState === "ready" && !items.length ? <p className="admin-field-hint">{entity === "episode" ? "No episodes in this playlist yet." : "No playlists yet."}</p> : null}
         {libraryFeedback ? <p className="form-message" role={libraryFeedback.error ? "alert" : "status"}>{libraryFeedback.text}</p> : null}
         <div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{entity === "episode" ? <div className="episode-order-actions">
           <button type="button" aria-label={`Move ${item.title} up`} disabled={busy || reordering || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
           <button type="button" aria-label={`Move ${item.title} down`} disabled={busy || reordering || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
-        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering} className="danger" onClick={() => void remove(item)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
+        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering} className="danger" onClick={(event) => requestDelete(item, event.currentTarget)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
       </main>
+      <dialog ref={deleteDialog} className="admin-delete-dialog" aria-labelledby="admin-delete-title" aria-describedby="admin-delete-description" onClose={dismissDelete}>
+        {deleting ? <>
+          <span className="admin-delete-icon"><Trash2 aria-hidden="true" /></span>
+          <h2 id="admin-delete-title">Delete {deleting.entity}?</h2>
+          <p id="admin-delete-description"><strong>{deleting.item.title}</strong> will be deleted. This cannot be undone.</p>
+          <div className="admin-delete-actions">
+            <button type="button" ref={deleteCancel} onClick={() => deleteDialog.current?.close()}>Cancel</button>
+            <button type="button" className="admin-delete-primary" onClick={() => void remove()}>Delete</button>
+          </div>
+        </> : null}
+      </dialog>
     </div>
   );
 }

@@ -84,3 +84,44 @@ it("focuses the edit title, saves metadata without uploading audio, and keeps er
     expect(JSON.parse(String(lastSave?.body)).data).toMatchObject({ title: "Edited தமிழ்", b2AudioKey: "pod/audio/old.m4a", audioUrl: "/api/audio/e1?v=old" });
   } finally { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); }
 });
+
+it("requires an explicit accessible deletion confirmation and keeps cancellation non-destructive", async () => {
+  const first = { id: "p1", title: "Synthetic first", description: "Test", status: "draft", order: 1, podcastId: "podcast-library" };
+  const second = { ...first, id: "p2", title: "Synthetic second" };
+  const playlists = [first, second];
+  const mockFetch = vi.fn(async (_: string, options?: RequestInit) => {
+    if (options?.method === "POST") {
+      const payload = JSON.parse(String(options.body));
+      expect(payload).toEqual({ action: "delete", entity: "playlist", id: "p2" });
+      playlists.splice(1, 1);
+      return Response.json({ ok: true });
+    }
+    return Response.json({ category: [], podcast: [], playlist: playlists, episode: [] });
+  });
+  vi.stubGlobal("fetch", mockFetch);
+  const show = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+  const close = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+  // JSDOM doesn't implement dialog lifecycle in every supported version.
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value(this: HTMLDialogElement) { this.setAttribute("open", ""); } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value(this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); } });
+  try {
+    render(createElement(AdminDashboard, { email: "test@example.invalid" }));
+    const removeFirst = await screen.findByRole("button", { name: "Delete Synthetic first" });
+    fireEvent.click(removeFirst);
+    expect(screen.getByRole("dialog", { name: "Delete playlist?" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    expect(mockFetch.mock.calls.some(([, request]) => request?.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(removeFirst).toHaveFocus();
+    expect(mockFetch.mock.calls.some(([, request]) => request?.method === "POST")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Synthetic second" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("Deleted.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Delete Synthetic second" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Synthetic first" })).toBeVisible();
+    expect(mockFetch.mock.calls.filter(([, request]) => request?.method === "POST")).toHaveLength(1);
+  } finally {
+    if (show) Object.defineProperty(HTMLDialogElement.prototype, "showModal", show); else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+    if (close) Object.defineProperty(HTMLDialogElement.prototype, "close", close); else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+  }
+});

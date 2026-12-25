@@ -1,5 +1,7 @@
 "use client";
 
+import "./pod-admin.css";
+
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 

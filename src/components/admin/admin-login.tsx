@@ -1,5 +1,7 @@
 "use client";
 
+import "./pod-admin.css";
+
 import Link from "next/link";
 import { useState } from "react";
 import { browserLocalPersistence, GoogleAuthProvider, setPersistence, signInWithPopup, signOut } from "firebase/auth";

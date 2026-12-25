@@ -106,26 +106,58 @@ export async function downloadEpisode(
   if (!/^(audio|video)\//.test(contentType) && contentType !== "application/octet-stream" && contentType !== "application/ogg") {
     throw new Error("The download did not contain audio.");
   }
-  const total = Number(response.headers.get("content-length")) || 0;
+  const length = Number(response.headers.get("content-length"));
+  const total = Number.isSafeInteger(length) && length > 0 ? length : 0;
+  const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+  // Fetch decodes HTTP encodings before exposing response.body. Content-Length
+  // may describe compressed bytes; a CORS response may hide Content-Encoding.
+  const exactLength = total && (encoding === "identity" || (!encoding && response.type !== "cors")) ? total : 0;
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Streaming downloads are unavailable in this browser.");
-  const chunks: ArrayBuffer[] = [];
-  let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer);
-    received += value.byteLength;
-    onProgress?.(total ? Math.round((received / total) * 100) : 0);
-  }
-  const blob = new Blob(chunks, { type: response.headers.get("content-type") ?? "audio/mpeg" });
-  if (!blob.size) throw new Error("Incomplete audio download.");
-  await cache.put(request, new Response(blob, { headers: { "Content-Type": blob.type } }));
-  const record: DownloadRecord = { ...input, downloadedAt: new Date().toISOString(), size: blob.size, status: "complete" };
-  try { await database.put("downloads", record); }
-  catch (error) {
-    if (existing?.audioUrl !== record.audioUrl) await removeUnusedAudio(cache, record.audioUrl).catch(() => undefined);
-    throw error;
+  let received = 0, reported = -1, complete = false, cached = false;
+  let streamFailure: unknown;
+  // Let the browser's existing Cache Storage writer consume the network body.
+  // Retain only the current stream chunk, not an ArrayBuffer[]/full audio Blob.
+  // Cache.put publishes a response only after consuming its complete body.
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        signal?.throwIfAborted();
+        const { done, value } = await reader.read();
+        signal?.throwIfAborted();
+        if (done) {
+          if (!received || (exactLength && received !== exactLength)) throw new Error("Incomplete audio download.");
+          complete = true;
+          controller.close();
+          return;
+        }
+        received += value.byteLength;
+        if (!Number.isSafeInteger(received) || (exactLength && received > exactLength)) throw new Error("Invalid audio download length.");
+        controller.enqueue(value);
+        const progress = total ? Math.min(99, Math.round((received / total) * 100)) : 0;
+        if (progress !== reported) { reported = progress; onProgress?.(progress); }
+      } catch (error) { streamFailure = error; controller.error(error); }
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  });
+  // Preserve the prior stored response MIME normalization and cache key.
+  const mime = new Blob([], { type: response.headers.get("content-type") ?? "audio/mpeg" }).type;
+  let record: DownloadRecord;
+  try {
+    await cache.put(request, new Response(body, { headers: { "Content-Type": mime } }));
+    cached = true;
+    if (!complete) throw new Error("Incomplete audio download.");
+    signal?.throwIfAborted();
+    record = { ...input, downloadedAt: new Date().toISOString(), size: received, status: "complete" };
+    await database.put("downloads", record);
+  } catch (error) {
+    if (cached && existing?.audioUrl !== input.audioUrl) await removeUnusedAudio(cache, input.audioUrl).catch(() => undefined);
+    signal?.throwIfAborted();
+    if (error instanceof DOMException && error.name === "QuotaExceededError") throw error;
+    throw streamFailure ?? error;
+  } finally {
+    if (!complete) await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
   }
   if (existing && existing.audioUrl !== record.audioUrl) await removeUnusedAudio(cache, existing.audioUrl).catch(() => undefined);
   onProgress?.(100);

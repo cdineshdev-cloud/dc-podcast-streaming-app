@@ -14,7 +14,7 @@ let listRenders = 0;
 function Buttons() {
   const player = usePlayer();
   listRenders++;
-  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.togglePlay()}>Toggle</button><span>{player.current?.title}</span><output data-testid="loading">{String(player.loading)}</output>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
+  return <><button onClick={() => void player.playEpisode(a,queue)}>Audio A</button><button onClick={() => void player.playEpisode(b,queue)}>Audio B</button><button onClick={() => void player.togglePlay()}>Toggle</button><button onClick={() => player.setSleepTimer(15)}>Sleep 15</button><button onClick={() => player.setSleepTimer(30)}>Sleep 30</button><button onClick={() => player.setSleepTimer(null)}>Cancel sleep</button><output data-testid="sleep">{String(player.sleepTimer)}</output><span>{player.current?.title}</span><output data-testid="loading">{String(player.loading)}</output>{player.playbackError ? <p>{player.playbackError}</p> : null}</>;
 }
 
 function Clock() {
@@ -110,5 +110,59 @@ it("ignores a brief seek wait but still reports sustained buffering", async () =
     expect(screen.getByTestId("loading")).toHaveTextContent("true");
     fireEvent.playing(audio);
     expect(screen.getByTestId("loading")).toHaveTextContent("false");
+  } finally { vi.useRealTimers(); }
+});
+
+it("reconciles an expired sleep timer on visibility and active media even when its callback was deferred", async () => {
+  const audio = await open();
+  await act(async () => { fireEvent.click(screen.getByText("Audio A")); });
+  fireEvent.playing(audio);
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    fireEvent.click(screen.getByText("Sleep 15"));
+    expect(screen.getByTestId("sleep")).toHaveTextContent("15");
+    vi.mocked(audio.pause).mockClear();
+    // setSystemTime changes the wall clock without firing relative timers:
+    // model a browser that defers callbacks while the page is suspended.
+    vi.setSystemTime(new Date("2026-01-01T00:16:00Z"));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("sleep")).toHaveTextContent("null");
+
+    fireEvent.click(screen.getByText("Sleep 15"));
+    vi.setSystemTime(new Date("2026-01-01T00:32:00Z"));
+    fireEvent.timeUpdate(audio);
+    expect(audio.pause).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("sleep")).toHaveTextContent("null");
+  } finally { vi.useRealTimers(); }
+});
+
+it("does not stop playback from a cancelled or superseded sleep timer", async () => {
+  const audio = await open();
+  await act(async () => { fireEvent.click(screen.getByText("Audio A")); });
+  fireEvent.playing(audio);
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    fireEvent.click(screen.getByText("Sleep 15"));
+    fireEvent.click(screen.getByText("Sleep 30"));
+    vi.mocked(audio.pause).mockClear();
+    act(() => vi.advanceTimersByTime(15 * 60_000));
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sleep")).toHaveTextContent("30");
+    fireEvent.click(screen.getByText("Cancel sleep"));
+    act(() => vi.advanceTimersByTime(20 * 60_000));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(audio.pause).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sleep")).toHaveTextContent("null");
+
+    // The normal relative timer works even if the system's wall clock moves
+    // backwards after selection; it must not schedule an unexpected extra wait.
+    fireEvent.click(screen.getByText("Sleep 15"));
+    vi.setSystemTime(new Date("2025-12-31T23:00:00Z"));
+    act(() => vi.advanceTimersByTime(15 * 60_000));
+    expect(audio.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("sleep")).toHaveTextContent("null");
   } finally { vi.useRealTimers(); }
 });
