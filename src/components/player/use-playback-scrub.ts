@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type PointerEvent } from "react";
+import { useRef, useState, type ChangeEvent, type PointerEvent, type CSSProperties } from "react";
 import { hasKnownDuration, playbackPositionText } from "./playback-controls";
 
 export function usePlaybackScrub(track: string | undefined, time: number, duration: number, seek: (seconds: number) => void) {
@@ -29,8 +29,12 @@ export function usePlaybackScrub(track: string | undefined, time: number, durati
   const max = hasKnownDuration(duration) ? duration : 1;
   const rawPosition = preview && preview.track === track ? preview.time : time;
   const position = Math.min(Math.max(0, Number.isFinite(rawPosition) ? rawPosition : 0), max);
+  // Presentation follows the exact existing scrub preview/committed value.
+  // Unknown duration exposes no invented progress; the native range stays.
+  const progressPercent = hasKnownDuration(duration) ? position / max * 100 : 0;
+  const style = { "--pod-range-progress": `${progressPercent}%` } as CSSProperties;
   return { position, inputProps: {
-    value: position, max, "aria-valuetext": playbackPositionText(position, duration), onChange, onPointerDown,
+    value: position, max, style, "aria-valuetext": playbackPositionText(position, duration), onChange, onPointerDown,
     onPointerUp: (event: PointerEvent<HTMLInputElement>) => finish(event, true),
     onPointerCancel: (event: PointerEvent<HTMLInputElement>) => finish(event, false),
     onLostPointerCapture: (event: PointerEvent<HTMLInputElement>) => finish(event, false),

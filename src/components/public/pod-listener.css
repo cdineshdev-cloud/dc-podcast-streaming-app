@@ -49,6 +49,58 @@
   --pod-control-ink: #240b13;
   background: radial-gradient(ellipse at 100% 5%, #6334484d, transparent 46%), radial-gradient(ellipse at 5% 95%, #36375b55, transparent 45%), var(--bg);
 }
+/* Light glass's UA rail is too faint (<3:1). Only this native playback
+ * range gets a contrasting visual rail and thumb. Its native input value,
+ * keyboard/pointer semantics, current scrub preview and focus remain intact.
+ * Forced colors and every other palette retain the platform range. */
+@media (forced-colors: none) {
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    min-height: 16px;
+    background: transparent;
+    --pod-range-rail: #e1e1ea;
+    --pod-range-edge: #646570;
+    --pod-range-fill: var(--accent);
+    --pod-range-paint: linear-gradient(to right, var(--pod-range-fill) 0 var(--pod-range-progress, 0%), var(--pod-range-rail) var(--pod-range-progress, 0%) 100%);
+  }
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--pod-range-edge);
+    border-radius: 999px;
+    background: var(--pod-range-paint);
+  }
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -4px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--pod-range-fill);
+  }
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"]::-moz-range-track {
+    height: 8px;
+    box-sizing: border-box;
+    border: 1px solid var(--pod-range-edge);
+    border-radius: 999px;
+    background: var(--pod-range-paint);
+  }
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"]::-moz-range-progress {
+    height: 6px;
+    border: 0;
+    background: transparent;
+  }
+  :root[data-theme="light"] .app-shell :is(.player-progress,.full-progress) input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--pod-range-fill);
+  }
+}
 .app-shell .content-wrap { min-width: 0; }
 .app-shell .home-playlists-title, .app-shell .page-title h1 {
   font-size: clamp(30px, 4vw, 45px);
