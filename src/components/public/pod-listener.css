@@ -419,3 +419,18 @@
   .app-shell .mobile-nav::before { border: 1px solid CanvasText; }
 }
 
+
+/* The optional fifth tab uses the same equal auto-columns as the four/three
+ * existing listener tabs. At compact widths reclaim the inter-slot margin. */
+@media (max-width: 740px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  .app-shell .mobile-nav.youtube-five-nav button { margin-inline: 0; }
+}
+
+/* At 320px, Geist's full 11px Downloads label is wider than an equal
+ * five-column slot's content box. Give only that one slot a larger minimum;
+ * at regular mobile widths the fractional columns are still equal. */
+@media (max-width: 360px) {
+  :root .app-shell .mobile-nav.youtube-five-nav {
+    grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(66px, 1fr) minmax(44px, 1fr);
+  }
+}

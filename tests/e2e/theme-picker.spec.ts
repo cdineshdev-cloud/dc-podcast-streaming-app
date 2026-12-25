@@ -41,14 +41,11 @@ test("an existing listener theme survives Admin navigation, metadata swaps, and 
   await expect(html).toHaveAttribute("data-theme", "retro");
   await expect(themeColor).toHaveAttribute("content", "#fff3d9");
 
+  await page.goto("/admin");
   if (process.env.POD_QA_ADMIN_EMAIL) {
-    await page.goto("/admin");
     const prompt = page.getByRole("dialog", { name: "Guess admin email" });
     await prompt.getByLabel("Email address").fill(process.env.POD_QA_ADMIN_EMAIL);
     await prompt.getByRole("button", { name: "Continue", exact: true }).click();
-  } else {
-    await page.getByRole("link", { name: "Admin sign-in", exact: true })
-      .or(page.getByRole("link", { name: "Admin", exact: true })).filter({ visible: true }).click();
   }
   await expect(page.locator(".admin-login h1")).toHaveText("Pod Admin", { timeout: 30000 });
   await expect(html).toHaveAttribute("data-theme", "retro");
@@ -84,15 +81,15 @@ test("an existing listener theme survives Admin navigation, metadata swaps, and 
 });
 
 
-test("Home checks Admin email before navigating to Google sign-in", async ({ page }) => {
+test("Direct Admin checks email before Google sign-in without public entry", async ({ page }) => {
   test.setTimeout(75_000);
   test.skip(!process.env.POD_QA_ADMIN_EMAIL, "Requires the dedicated synthetic admin allowlist fixture.");
   await page.setViewportSize({ width: 320, height: 690 });
   await page.goto("/");
-  const admin = page.getByRole("link", { name: "Admin sign-in", exact: true }).or(page.getByRole("link", { name: "Admin", exact: true })).filter({ visible: true });
+  await expect(page.locator('a[href="/admin"]')).toHaveCount(0);
   let sessionRequests = 0;
   page.on("request", req => { if (req.url().endsWith("/api/auth/session")) sessionRequests++; });
-  await admin.click();
+  await page.goto("/admin");
   const prompt = page.getByRole("dialog", { name: "Guess admin email" });
   await expect(prompt).toBeVisible();
   expect(await prompt.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -100,7 +97,13 @@ test("Home checks Admin email before navigating to Google sign-in", async ({ pag
   const continueBox = await prompt.getByRole("button", { name: "Continue", exact: true }).boundingBox();
   expect(cancelBox?.y).toBe(continueBox?.y);
   expect(cancelBox?.height).toBe(continueBox?.height);
-  expect(new URL(page.url()).pathname).toBe("/");
+  expect(new URL(page.url()).pathname).toBe("/admin");
+  await prompt.getByRole("button", { name: "Cancel" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
+  await expect(prompt).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(prompt).toBeVisible();
   const email = prompt.getByLabel("Email address");
   await email.fill("not-an-email");
   await prompt.getByRole("button", { name: "Continue", exact: true }).click();
@@ -108,7 +111,7 @@ test("Home checks Admin email before navigating to Google sign-in", async ({ pag
   await email.fill("listener@example.test");
   await prompt.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(prompt.getByRole("alert")).toHaveText("Ithu admin oda email illa🤨", { timeout: 25_000 });
-  expect(new URL(page.url()).pathname).toBe("/");
+  expect(new URL(page.url()).pathname).toBe("/admin");
   await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
   await email.fill(process.env.POD_QA_ADMIN_EMAIL!);
   await prompt.getByRole("button", { name: "Continue", exact: true }).click();
@@ -119,5 +122,5 @@ test("Home checks Admin email before navigating to Google sign-in", async ({ pag
   await page.context().clearCookies();
   await page.goto("/admin");
   await expect(prompt).toBeVisible({ timeout: 25_000 });
-  expect(new URL(page.url()).pathname).toBe("/");
+  expect(new URL(page.url()).pathname).toBe("/admin");
 });

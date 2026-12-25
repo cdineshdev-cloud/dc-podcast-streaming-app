@@ -154,3 +154,7 @@
  :root:is([data-theme="light"],[data-theme="dark"]) :is(.admin-shell,.admin-login,.admin-email-dialog){--admin-line:var(--text);--admin-glass:var(--surface)}
  :root:is([data-theme="light"],[data-theme="dark"]) :is(.admin-shell,.admin-login){background:var(--bg)}
 }
+
+.youtube-admin-setting { padding:12px; margin-block:8px; border-radius:14px; background:var(--surface); border:1px solid var(--line); }
+.youtube-admin-setting summary { cursor:pointer; min-height:44px; }
+.youtube-admin-setting label { display:flex; gap:8px; align-items:center; min-height:44px; }

@@ -1,0 +1,83 @@
+// @vitest-environment node
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ requireAdmin: vi.fn(), read: vi.fn(), write: vi.fn(), collection: vi.fn(), doc: vi.fn() }));
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/auth", () => ({ requireAdmin: mocks.requireAdmin }));
+vi.mock("@/lib/firebase/admin", () => ({ getFirebaseAdmin: () => ({ firestore: { collection: mocks.collection } }) }));
+
+import { parseYoutubeVideo } from "@/lib/youtube-link";
+import { GET, POST } from "@/app/api/youtube/route";
+import { GET as adminGet, POST as adminPost } from "@/app/api/admin/youtube-visibility/route";
+
+const origin = "https://pod.example.invalid", id = "synthetic01", fakeKey = "fake-metadata-key", contact = "privacy@example.invalid";
+const fetchMock = vi.fn();
+const request = (data: unknown, from = origin, path = "/api/youtube") => new Request(origin + path, { method: "POST", headers: { origin: from, "content-type": "application/json" }, body: JSON.stringify(data) });
+const response = (body: unknown) => Response.json(body);
+beforeEach(() => {
+  vi.resetAllMocks(); vi.stubGlobal("fetch", fetchMock); vi.stubEnv("YOUTUBE_DATA_API_KEY", fakeKey); vi.stubEnv("YOUTUBE_PRIVACY_CONTACT", contact);
+  mocks.collection.mockReturnValue({ doc: mocks.doc }); mocks.doc.mockReturnValue({ get: mocks.read, set: mocks.write });
+  mocks.read.mockResolvedValue({ get: () => true }); mocks.write.mockResolvedValue(undefined);
+  mocks.requireAdmin.mockResolvedValue({ uid: "fake-admin", email: "owner@example.invalid" });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+it("accepts only exact supported video identifiers and HTTPS watch links", () => {
+  for (const value of [id, "https://youtube.com/watch?v=" + id, "https://music.youtube.com/watch?v=" + id, "https://youtu.be/" + id]) expect(parseYoutubeVideo(value)).toBe(id);
+  for (const value of ["https://evil.invalid/watch?v=" + id, "https://youtube.com.evil.invalid/watch?v=" + id, "http://youtube.com/watch?v=" + id, "https://user@youtube.com/watch?v=" + id, "https://youtube.com/watch?v=" + id + "&v=abcdefghijk", "https://youtu.be/" + id + "/extra", "javascript:alert(1)", "https://youtube.com/playlist?list=x"]) expect(parseYoutubeVideo(value)).toBeNull();
+});
+it("default OFF and unavailable storage hide tab, and missing key does not accept API requests", async () => {
+  mocks.read.mockResolvedValue({ get: () => undefined });
+  expect(await (await GET()).json()).toEqual({ visible: false, available: false });
+  expect((await POST(request({ action: "search", query: "Tamil course" }))).status).toBe(404);
+  mocks.read.mockRejectedValueOnce(Error("synthetic storage unavailable"));
+  expect(await (await GET()).json()).toEqual({ visible: false, available: false });
+  mocks.read.mockResolvedValue({ get: () => true }); vi.stubEnv("YOUTUBE_DATA_API_KEY", "");
+  expect(await (await GET()).json()).toEqual({ visible: true, available: false });
+  expect((await POST(request({ action: "lookup", id }))).status).toBe(503);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+it("never exposes provider key, rejects cross-origin submissions and malformed query", async () => {
+  const availability = await GET();
+  expect(availability.headers.get("cache-control")).toContain("no-store");
+  expect(await availability.json()).toEqual({ visible: true, available: true, contact });
+  expect((await POST(request({ action: "search", query: "Tamil course" }, "https://foreign.invalid"))).status).toBe(403);
+  expect((await POST(request({ action: "lookup", id: "not-a-valid-id" }))).status).toBe(400);
+  expect((await POST(request({ action: "search", query: "a" }))).status).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+it("explicit search uses fixed metadata endpoint, bounds results, sends server-only key header and short cache", async () => {
+  fetchMock.mockResolvedValue(response({ items: [{ id: { videoId: id }, snippet: { title: "Synthetic தமிழ்", channelTitle: "Fixture channel" } }, { id: { videoId: "invalid" }, snippet: { title: "bad" } }] }));
+  const first = await POST(request({ action: "search", query: "Synthetic study query" }));
+  expect(await first.json()).toEqual({ results: [{ id, title: "Synthetic தமிழ்", channel: "Fixture channel" }] });
+  const second = await POST(request({ action: "search", query: "Synthetic study query" }));
+  expect(second.status).toBe(200); expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(String(url)).toContain("https://www.googleapis.com/youtube/v3/search?");
+  expect(url.searchParams.get("maxResults")).toBe("12"); expect(url.searchParams.get("type")).toBe("video");
+  expect(String(url)).not.toContain(fakeKey); expect(options.headers["X-Goog-Api-Key"]).toBe(fakeKey);
+});
+it("fresh video status is required on every lookup; MFK, unknown, blocked and private remain external only", async () => {
+  const cases = [
+    [{ embeddable: true, madeForKids: false, privacyStatus: "public" }, true],
+    [{ embeddable: true, madeForKids: true, privacyStatus: "public" }, false],
+    [{ embeddable: true, privacyStatus: "public" }, false],
+    [{ embeddable: false, madeForKids: false, privacyStatus: "public" }, false],
+    [{ embeddable: true, madeForKids: false, privacyStatus: "private" }, false],
+  ] as const;
+  for (const [status, approved] of cases) {
+    fetchMock.mockResolvedValueOnce(response({ items: [{ id, snippet: { title: "Synthetic video" }, status }] }));
+    expect(await (await POST(request({ action: "lookup", id }))).json()).toEqual({ id, title: "Synthetic video", approved });
+  }
+  expect(fetchMock).toHaveBeenCalledTimes(cases.length);
+  for (const [url] of fetchMock.mock.calls) expect(url.pathname).toBe("/youtube/v3/videos");
+});
+it("Admin toggle is authorized, origin checked, exact setting only, and public getter never writes", async () => {
+  mocks.requireAdmin.mockRejectedValueOnce(Error("UNAUTHORIZED"));
+  expect((await adminPost(request({ visible: true }, origin, "/api/admin/youtube-visibility"))).status).toBe(401);
+  expect((await adminPost(request({ visible: true }, "https://foreign.invalid", "/api/admin/youtube-visibility"))).status).toBe(403);
+  expect((await adminPost(request({ visible: "yes" }, origin, "/api/admin/youtube-visibility"))).status).toBe(400);
+  expect(mocks.write).not.toHaveBeenCalled();
+  expect(await (await adminGet()).json()).toEqual({ visible: true });
+  expect(await (await adminPost(request({ visible: false }, origin, "/api/admin/youtube-visibility"))).json()).toEqual({ visible: false });
+  expect(mocks.collection).toHaveBeenCalledWith("podPublicSettings"); expect(mocks.doc).toHaveBeenCalledWith("youtube");
+  expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ visible: false }, { merge: true });
+});
