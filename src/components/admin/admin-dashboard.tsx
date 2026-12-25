@@ -6,6 +6,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
+import { uploadCloudinaryForm } from "@/lib/admin-upload-watchdog";
 import { sortPlaylistItems } from "@/lib/playlist-order";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
@@ -47,22 +48,7 @@ async function mediaUpload(file: File, kind: "audio" | "image", progress: (value
   const form = new FormData();
   for (const key of ["timestamp", "folder", "public_id", "overwrite", "unique_filename", "signature", "apiKey"] as const) form.append(key === "apiKey" ? "api_key" : key, String(signature[key]));
   form.append("file", file);
-  return new Promise<Record<string, unknown>>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `https://api.cloudinary.com/v1_1/${signature.cloudName}/${signature.resourceType}/upload`);
-    xhr.upload.onprogress = (event) => progress(event.lengthComputable ? Math.round((event.loaded / event.total) * 100) : 1);
-    xhr.onerror = () => reject(new Error("Upload failed. Check the connection and retry."));
-    xhr.onload = () => {
-      try {
-        const payload = JSON.parse(xhr.responseText || "{}");
-        if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
-        else reject(new Error(payload.error?.message ?? "Cloudinary upload failed."));
-      } catch {
-        reject(new Error("Cloudinary returned an unreadable upload response. Try again."));
-      }
-    };
-    xhr.send(form);
-  });
+  return uploadCloudinaryForm(`https://api.cloudinary.com/v1_1/${signature.cloudName}/${signature.resourceType}/upload`, form, progress);
 }
 
 function readAudioDuration(file: File): Promise<number> {
