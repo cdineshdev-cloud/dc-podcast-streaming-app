@@ -26,7 +26,7 @@ async function youtubeRequest(body: unknown, signal: AbortSignal) {
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "YouTube is unavailable.");
   return data;
 }
-export function YoutubeTab() {
+export function YoutubePanel({ onBack }: { onBack?: () => void } = {}) {
   const [query, setQuery] = useState(""), [link, setLink] = useState(""), [results, setResults] = useState<YoutubeResult[]>([]), [selected, setSelected] = useState<{ id: string; title: string; approved: boolean } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [visible, setVisible] = useState(true);
   const pending = useRef<AbortController | null>(null);
@@ -92,11 +92,9 @@ export function YoutubeTab() {
   }
   const parsedLink = parseYoutubeVideo(link);
   const frame = Boolean(status.visible && status.available && visible && activeAllowed && selected?.approved && largeEnough && inView);
-  return <div className="app-shell youtube-shell">
-    <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><YoutubeNavigation visible={status.visible} /><div className="sidebar-footer"><ThemePicker showLabel /></div></aside>
-    <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => navigate("/")}><Headphones /> Pod</button><div className="topbar-actions"><ThemePicker /></div></header>
-      <div className="content-wrap"><section className="content-section youtube-panel"><div className="page-title"><span className="eyebrow">Online videos · YouTube</span><h1>YouTube</h1><a className="youtube-attribution" href="https://www.youtube.com/" target="_blank" rel="noopener"><Image src="/youtube-icon-red-20.svg" alt="" width={29} height={20} unoptimized /> YouTube content source</a><p>Search and watch through the official YouTube player. Pod downloads and audio stay separate.</p></div>
-      {!status.visible ? <><p role="status">YouTube is disabled or unavailable.</p><button className="playlist-back" onClick={() => navigate("/")}><ArrowLeft /> Back to Pod</button></> : <>
+  const back = onBack ?? (() => navigate("/"));
+  return <section className="content-section youtube-panel"><div className="page-title"><span className="eyebrow">Online videos · YouTube</span><h1>YouTube</h1><a className="youtube-attribution" href="https://www.youtube.com/" target="_blank" rel="noopener"><Image src="/youtube-icon-red-20.svg" alt="" width={29} height={20} unoptimized /> YouTube content source</a><p>Search and watch through the official YouTube player. Pod downloads and audio stay separate.</p></div>
+      {!status.visible ? <><p role="status">YouTube is disabled or unavailable.</p><button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
         {!status.available && <p role="status">YouTube search and embedded playback are not configured. You can still open a video link on YouTube.</p>}
         <form className="youtube-form" onSubmit={event => { event.preventDefault(); if (status.available && !busy && query.trim().length >= 2) void request("search", query.trim()); }}>
           <label htmlFor="youtube-search">Search YouTube</label><div><input id="youtube-search" maxLength={100} value={query} onChange={e => setQuery(e.target.value)} disabled={!status.available} placeholder="Tamil or English video titles" /><button disabled={!status.available || busy || query.trim().length < 2}>Search</button></div>
@@ -110,7 +108,14 @@ export function YoutubeTab() {
         {selected && <section className="youtube-selected" aria-label="Selected YouTube video"><h2>{selected.title}</h2>{selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <iframe ref={iframe} title={selected.title} src={"https://www.youtube.com/embed/" + selected.id + "?autoplay=0&playsinline=1"} referrerPolicy="strict-origin-when-cross-origin" allow="encrypted-media; fullscreen" allowFullScreen /> : <p>Video paused or player area unavailable. Check again to watch.</p>}</div>}{!selected.approved && <p>Embedded playback is unavailable for this video.</p>}<div className="youtube-result-actions"><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener">Open on YouTube</a>{selected.approved && !frame && <button onClick={() => void request("lookup", selected.id)} disabled={busy}>Check and watch again</button>}<button onClick={() => { setSelected(null); setActiveAllowed(false); }}>Close player</button></div></section>}
         {results.length > 0 && <section aria-label="YouTube search results" className="youtube-results"><h2>YouTube results</h2>{results.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><small>{item.channel} · YouTube</small></div><div className="youtube-result-actions"><button aria-label={"Watch " + item.title + " (result " + (index + 1) + ")"} disabled={busy || !status.available} onClick={() => void request("lookup", item.id)}>Watch</button><a aria-label={"Open on YouTube: " + item.title + " (result " + (index + 1) + ")"} href={youtubeWatchUrl(item.id)!} target="_blank" rel="noopener">Open on YouTube</a></div></article>)}</section>}
       </>}
-      </section></div>
+      </section>;
+}
+export function YoutubeTab() {
+  const status = useYoutubeAvailability(true, 15_000);
+  return <div className="app-shell youtube-shell">
+    <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><YoutubeNavigation visible={status.visible} /><div className="sidebar-footer"><ThemePicker showLabel /></div></aside>
+    <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => navigate("/")}><Headphones /> Pod</button><div className="topbar-actions"><ThemePicker /></div></header>
+      <div className="content-wrap"><YoutubePanel onBack={() => navigate("/")} /></div>
     </main><YoutubeNavigation mobile visible={status.visible} />
   </div>;
 }
