@@ -20,7 +20,7 @@ function player(current: Episode) {
   return {
     current, playing: true, loading: false, states: {}, downloadProgress: {}, downloadErrors: {},
     downloads: [{ episodeId: old.id, audioUrl: old.audioUrl, title: old.title }],
-    playEpisode: vi.fn(), react: vi.fn(), download: vi.fn(), removeDownload: vi.fn(),
+    playEpisode: vi.fn(), react: vi.fn(), download: vi.fn(), cancelDownload: vi.fn(), removeDownload: vi.fn(),
   };
 }
 
@@ -57,7 +57,8 @@ it("identifies each row action and progress with the actual episode title", () =
   expect(state.react).toHaveBeenCalledWith(latest.id, "dislike");
   fireEvent.click(screen.getByRole("button", { name: "Download inside app: Revised lesson" }));
   expect(state.download).toHaveBeenCalledWith(latest);
-  expect(screen.getByRole("button", { name: "Download inside app: தமிழ் Other lesson" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel offline download: தமிழ் Other lesson" }));
+  expect(state.cancelDownload).toHaveBeenCalledWith(other.id);
   expect(screen.getByRole("progressbar", { name: "Listening progress: Revised lesson" })).toHaveAttribute("aria-valuenow", "36");
   expect(screen.getByRole("progressbar", { name: "Download progress: தமிழ் Other lesson" })).toHaveAttribute("aria-valuenow", "42");
 });
@@ -67,7 +68,7 @@ it("shows embedded download controls while matching exact recording identity", (
   usePlayerMock.mockReturnValue(state);
   const view = render(createElement(EpisodeRow, { episode: latest, queue: [latest, other], embedded: true }));
   expect(screen.getByRole("button", { name: "Play Revised lesson" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Download inside app: Revised lesson" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Cancel offline download: Revised lesson" })).toBeEnabled();
   expect(screen.getByRole("progressbar", { name: "Download progress: Revised lesson" })).toHaveAttribute("aria-valuenow", "42");
   expect(screen.getByText("Stale download error")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Like episode: Revised lesson" }));
@@ -77,4 +78,5 @@ it("shows embedded download controls while matching exact recording identity", (
   expect(screen.getByRole("button", { name: "Remove offline download: Revised lesson" })).toBeVisible();
   expect(screen.getByText("Offline ready")).toBeVisible();
 });
+
 

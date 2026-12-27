@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Pause, Play, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
+import { Download, Pause, Play, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
 import { formatTime } from "@/lib/format";
 import { usePlayer } from "@/components/player/player-provider";
 import type { Episode } from "@/types/podcast";
@@ -33,14 +33,17 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
       <div className="episode-actions">
         <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label={`Like episode: ${episode.title}`} aria-pressed={state?.reaction === "like"}><ThumbsUp /></button>
         <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label={`Dislike episode: ${episode.title}`} aria-pressed={state?.reaction === "dislike"}><ThumbsDown /></button>
-        {(downloaded ? (
+        {(progress && !downloaded ? (
+          <button onClick={() => player.cancelDownload(episode.id)} aria-label={`Cancel offline download: ${episode.title}`}><X /></button>
+        ) : downloaded ? (
           <button onClick={() => void player.removeDownload(episode)} aria-label={`Remove offline download: ${episode.title}`}><Trash2 /></button>
         ) : (
-          <button disabled={Boolean(progress)} onClick={() => void player.download(episode)} aria-label={`Download inside app: ${episode.title}`}><Download /></button>
+          <button onClick={() => void player.download(episode)} aria-label={`Download inside app: ${episode.title}`}><Download /></button>
         ))}
         {progress ? <span className="download-progress" role="progressbar" aria-label={`Download progress: ${episode.title}`} aria-valuenow={progress}>{progress}%</span> : null}
       </div>
     </article>
   );
 }
+
 
