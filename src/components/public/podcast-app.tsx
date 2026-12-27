@@ -228,7 +228,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
 
   const visibleNav = embedded ? navItems.filter(item => item.type !== "downloads") : navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
-  const content = view.type === "youtube" ? (youtubeActive ? <YoutubePanel onBack={() => setView({ type: "home" })} /> : null) : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
+  const content = view.type === "youtube" ? (youtubeActive ? <YoutubePanel remote={embedded} onBack={() => setView({ type: "home" })} /> : null) : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
     <div className={player.current && !youtubeActive ? "app-shell has-player" : "app-shell"}>

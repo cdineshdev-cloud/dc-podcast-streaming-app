@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 
 test.use({ serviceWorkers: "block" });
-const syntheticId = "synthetic01";
+const syntheticId = "synthetic01", nextId="synthetic02";
 async function geometry(nav: Locator) {
   return nav.evaluate(el => ({
     overflow: document.documentElement.scrollWidth > innerWidth + 1,
@@ -24,10 +24,13 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     if (u.origin === origin && u.pathname === "/api/youtube") {
       if (r.method() === "GET") { visibilityRequests++; return route.fulfill({ json: { visible: enabled, available: enabled, contact: "privacy@example.invalid" } }); }
       metadataRequests++;
-      expect(r.postDataJSON()).toEqual({ action: "lookup", id: syntheticId });
-      return route.fulfill({ json: { id: syntheticId, title: "Synthetic video fixture", approved: true } });
+      const payload=r.postDataJSON();
+      if(payload.action==="search"){expect(payload.query).toBe("synthetic fixtures");return route.fulfill({json:{results:[{id:syntheticId,title:"Synthetic video fixture",channel:"Fixture"},{id:nextId,title:"Synthetic next fixture",channel:"Fixture"}]}});}
+      expect(payload.action).toBe("lookup");expect([syntheticId,nextId]).toContain(payload.id);
+      return route.fulfill({ json: { id: payload.id, title: payload.id===syntheticId?"Synthetic video fixture":"Synthetic next fixture", approved: true } });
     }
-    if (u.origin === "https://www.youtube.com" && u.pathname === "/embed/" + syntheticId) {
+    if(u.origin==="https://www.youtube.com"&&u.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.rate=1;this.time=0;this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return this.time}getDuration(){return 100}getPlaybackRate(){return this.rate}getAvailablePlaybackRates(){return [0.5,1,1.5,2]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(n){this.time=n}setPlaybackRate(n){this.rate=n;this.events.onPlaybackRateChange()}destroy(){}}}`});
+    if (u.origin === "https://www.youtube.com" && [syntheticId,nextId].some(id=>u.pathname==="/embed/"+id)) {
       iframeRequests++;
       // Respond locally: never contact YouTube or request any video/audio bytes.
       return route.fulfill({ status: 200, contentType: "text/html", body: "<p>Mocked official iframe, no media.</p>" });
@@ -66,8 +69,9 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     const frame = page.locator("iframe[title='Synthetic video fixture']");
     await expect(frame).toBeVisible(); await expect.poll(() => iframeRequests).toBe(1);
     expect(metadataRequests).toBe(1);
-    await expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + syntheticId + "?autoplay=0&playsinline=1");
+    await expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + syntheticId + "?autoplay=0&playsinline=1&enablejsapi=1&origin="+encodeURIComponent(origin));
     await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    const controls=page.getByRole("group",{name:"YouTube playback controls"});await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeEnabled();await controls.getByRole("button",{name:"Play",exact:true}).click();await expect(controls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();await controls.getByRole("button",{name:"Pause",exact:true}).click();await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeVisible();await controls.getByLabel("YouTube playback speed").selectOption("1.5");await expect(controls.getByLabel("YouTube playback speed")).toHaveValue("1.5");
     const box = await frame.boundingBox(); expect(box?.width).toBeGreaterThanOrEqual(200); expect(box?.height).toBeGreaterThanOrEqual(200);
     expect(box?.x).toBeGreaterThanOrEqual(0); expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
@@ -95,13 +99,20 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     await (mobile ? childYoutube.tap() : childYoutube.click());
     await expect(page).toHaveURL(origin + "/embed/study-desktop");
     const childInput = page.getByLabel("YouTube or YouTube Music video link");
-    await expect(childInput).toBeVisible(); await childInput.fill("https://www.youtube.com/watch?v=" + syntheticId);
-    const childWatch = page.getByRole("button", { name: "Watch", exact: true }); await expect(childWatch).toBeEnabled();
+    await expect(childInput).toBeVisible();
+    await page.getByLabel("Search YouTube").fill("synthetic fixtures");
+    await page.getByLabel("Search YouTube").locator("..").getByRole("button",{name:"Search",exact:true}).click();
+    const childWatch = page.getByRole("button", { name: "Watch Synthetic video fixture (result 1)", exact: true }); await expect(childWatch).toBeEnabled();
     const beforeMetadata = metadataRequests, beforeFrames = iframeRequests;
     await (mobile ? childWatch.tap() : childWatch.click());
     await expect(frame).toBeVisible(); await expect.poll(() => iframeRequests).toBe(beforeFrames + 1);
     expect(metadataRequests).toBe(beforeMetadata + 1);
     const childBox = await frame.boundingBox(); expect(childBox?.width).toBeGreaterThanOrEqual(200); expect(childBox?.height).toBeGreaterThanOrEqual(200);
+    const childControls=page.getByRole("group",{name:"YouTube playback controls"});
+    await expect(childControls.getByRole("button",{name:"Next",exact:true})).toBeEnabled();
+    await childControls.getByRole("button",{name:"Next",exact:true}).click();
+    const nextFrame=page.locator("iframe[title='Synthetic next fixture']");await expect(nextFrame).toBeVisible();
+    await expect(childControls.getByRole("button",{name:"Previous",exact:true})).toBeEnabled();await childControls.getByRole("button",{name:"Previous",exact:true}).click();await expect(frame).toBeVisible();
     enabled = false;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(frame).toHaveCount(0); await expect(childInput).toHaveCount(0);

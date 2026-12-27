@@ -20,3 +20,7 @@
 }
 
 .youtube-panel .youtube-attribution { background:#fff; color:#222; padding:12px; margin-block:4px; gap:12px; }
+
+.youtube-frame-box:has(.youtube-official-frame){height:auto;display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.youtube-official-frame{height:clamp(200px,45vw,480px);width:100%;min-width:0}
+.youtube-official-frame iframe{display:block;width:100%;height:100%}
