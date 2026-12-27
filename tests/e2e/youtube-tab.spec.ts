@@ -23,8 +23,9 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     const r = route.request(), u = new URL(r.url());
     if (u.origin === origin && u.pathname === "/api/youtube") {
       if (r.method() === "GET") { visibilityRequests++; return route.fulfill({ json: { visible: enabled, available: enabled, contact: "privacy@example.invalid" } }); }
-      metadataRequests++;
       const payload=r.postDataJSON();
+      if(payload.action==="search" && payload.query==="podcast interviews learning") return route.fulfill({json:{results:[{id:syntheticId,title:"Recommended podcast fixture",channel:"Fixture"}]}});
+      metadataRequests++;
       if(payload.action==="search"){expect(payload.query).toBe("synthetic fixtures");return route.fulfill({json:{results:[{id:syntheticId,title:"Synthetic video fixture",channel:"Fixture"},{id:nextId,title:"Synthetic next fixture",channel:"Fixture"}]}});}
       expect(payload.action).toBe("lookup");expect([syntheticId,nextId]).toContain(payload.id);
       return route.fulfill({ json: { id: payload.id, title: payload.id===syntheticId?"Synthetic video fixture":"Synthetic next fixture", approved: true } });
@@ -61,6 +62,8 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     } else if (mobile) expect(Math.max(...g.buttons.map(b => b.width)) - Math.min(...g.buttons.map(b => b.width))).toBeLessThanOrEqual(.1);
     await (mobile ? youtube.tap() : youtube.click());
     await expect(page).toHaveURL(origin + "/youtube");
+    await expect(page.getByRole("button", { name: "Watch Recommended podcast fixture (result 1)" })).toBeVisible();
+    await page.getByRole("button", {name:"Open video link"}).click();
     const input = page.getByLabel("YouTube or YouTube Music video link");
     await expect(input).toBeVisible(); await input.fill("https://music.youtube.com/watch?v=" + syntheticId);
     expect(metadataRequests).toBe(0); expect(iframeRequests).toBe(0);
@@ -82,7 +85,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     enabled = false;
     // Simulate foreground event, invokes actual availability refresh immediately.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(frame).toHaveCount(0); await expect(input).toHaveCount(0);
+    await expect(frame).toHaveCount(0); await expect(page.getByRole("button", {name:"Open video link"})).toHaveCount(0);
     const before = visibilityRequests;
     await page.goto("/embed/study-desktop");
     await expect(nav.getByRole("button", { name: "Home", exact: true })).toBeVisible();
@@ -101,8 +104,12 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     const childYoutube = nav.getByRole("button", { name: "YouTube", exact: true });
     await (mobile ? childYoutube.tap() : childYoutube.click());
     await expect(page).toHaveURL(origin + "/embed/study-desktop");
+    await expect(page.getByRole("button", { name: "Watch Recommended podcast fixture (result 1)" })).toBeVisible();
+    await page.getByRole("button", {name:"Open video link"}).click();
     const childInput = page.getByLabel("YouTube or YouTube Music video link");
     await expect(childInput).toBeVisible();
+    await page.getByRole("button", {name:"Cancel",exact:true}).click();
+    await expect(childInput).toHaveCount(0);
     await page.getByLabel("Search YouTube").fill("synthetic fixtures");
     await page.getByLabel("Search YouTube").locator("..").getByRole("button",{name:"Search",exact:true}).click();
     const childWatch = page.getByRole("button", { name: "Watch Synthetic video fixture (result 1)", exact: true }); await expect(childWatch).toBeEnabled();
@@ -118,10 +125,11 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     await expect(childControls.getByRole("button",{name:"Previous",exact:true})).toBeEnabled();await childControls.getByRole("button",{name:"Previous",exact:true}).click();await expect(frame).toBeVisible();
     enabled = false;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await expect(frame).toHaveCount(0); await expect(childInput).toHaveCount(0);
+    await expect(frame).toHaveCount(0); await expect(page.getByRole("button", {name:"Open video link"})).toHaveCount(0);
     await expect(nav.getByRole("button")).toHaveCount(4);
     console.log("YOUTUBE_NATIVE_MOCKED", JSON.stringify({ width, buttons: g.buttons, iframe: box, childGeometry, childBox, offUnloaded: true, childTabs: 5 }));
   }
   expect(external).toEqual([]); expect(errors).toEqual([]);
 });
+
 

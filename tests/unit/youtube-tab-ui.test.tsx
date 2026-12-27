@@ -1,19 +1,24 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { YoutubeTab } from "@/components/public/youtube-tab";
-import type { YoutubeAvailability } from "@/lib/youtube-link";
+import { PODCAST_DISCOVERY_QUERY, youtubeThumbnail, type YoutubeAvailability } from "@/lib/youtube-link";
 const state = vi.hoisted(() => ({ payload: { visible: true, available: false } as YoutubeAvailability }));
 vi.mock("@/components/public/youtube-availability", () => ({ useYoutubeAvailability: () => state.payload }));
 vi.mock("@/components/public/theme-picker", () => ({ ThemePicker: () => null }));
 vi.mock("next/image", () => ({ default: () => null }));
 const synthetic = "synthetic01";
-const fetchMock = vi.fn();
+const fetchMock = vi.fn(), feedMock = vi.fn();
+const openLink = () => fireEvent.click(screen.getByRole("button", { name: "Open video link" }));
 let documentState: DocumentVisibilityState = "visible";
 const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 beforeEach(() => {
-  state.payload = { visible: true, available: false }; vi.resetAllMocks(); vi.stubGlobal("fetch", fetchMock);
+  state.payload = { visible: true, available: false }; vi.resetAllMocks(); feedMock.mockResolvedValue(Response.json({ results: [] }));
+  vi.stubGlobal("fetch", (url: string, options: RequestInit) => {
+    const payload = JSON.parse(String(options.body));
+    return payload.query === PODCAST_DISCOVERY_QUERY ? feedMock() : fetchMock(url, options);
+  });
   documentState = "visible"; Object.defineProperty(document, "visibilityState", { configurable: true, get: () => documentState });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => undefined });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 320, height: 200, left: 0, top: 0, right: 320, bottom: 200, x: 0, y: 0, toJSON: () => ({}) }));
@@ -35,6 +40,7 @@ afterEach(() => {
 it("missing provider config offers only explicit link fallback, and OFF hides all controls", () => {
   const rendered = render(<YoutubeTab />);
   expect(screen.getByLabelText("Search YouTube")).toBeDisabled();
+  openLink();
   fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: "https://music.youtube.com/watch?v=" + synthetic } });
   expect(screen.getByRole("link", { name: "Open on YouTube" })).toHaveAttribute("href", "https://www.youtube.com/watch?v=" + synthetic);
   expect(screen.getByRole("button", { name: /^Watch$/ })).toBeDisabled();
@@ -49,12 +55,14 @@ it("explicit metadata approval is required for an official no-autoplay visible i
   // only return metadata. No actual YouTube page/audio is requested.
   fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: false }));
   const rendered = render(<YoutubeTab />);
+  openLink();
   fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: synthetic } });
   expect(fetchMock).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await screen.findByText("Embedded playback is unavailable for this video.");
   expect(rendered.container.querySelector("iframe")).toBeNull();
   fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: true }));
+  openLink();
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await waitFor(() => expect(rendered.container.querySelector("iframe")).not.toBeNull());
   const frame = rendered.container.querySelector("iframe")!;
@@ -88,10 +96,38 @@ it("reports an explicit request timeout without mounting an iframe or auto-retry
     options.signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
   }));
   const rendered = render(<YoutubeTab />);
+  openLink();
   fireEvent.change(screen.getByLabelText("YouTube or YouTube Music video link"), { target: { value: synthetic } });
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
   expect(screen.getByText("YouTube request timed out. Try again or open a video on YouTube.")).toBeVisible();
   expect(rendered.container.querySelector("iframe")).toBeNull();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+
+it("loads a real recommendation card and offers quota-free local suggestions", async () => {
+  state.payload = { visible: true, available: true };
+  feedMock.mockResolvedValue(Response.json({ results: [{ id: synthetic, title: "Podcast fixture", channel: "Fixture", thumbnail: "https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg" }] }));
+  render(<YoutubeTab />);
+  expect(screen.queryByLabelText("YouTube or YouTube Music video link")).toBeNull();
+  expect(await screen.findByRole("button", { name: "Watch Podcast fixture (result 1)" })).toBeEnabled();
+  expect(feedMock).toHaveBeenCalledTimes(1);
+  const query = screen.getByLabelText("Search YouTube");
+  fireEvent.focus(query);
+  fireEvent.change(query, { target: { value: "finance" } });
+  expect(screen.getByRole("button", { name: "finance podcast" })).toBeVisible();
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockResolvedValueOnce(Response.json({ results: [] }));
+  fireEvent.click(screen.getByRole("button", { name: "finance podcast" }));
+  await screen.findByText("No YouTube videos matched this search.");
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  openLink();
+  expect(screen.getByRole("dialog")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+it("accepts only exact official thumbnails for the matching video", () => {
+  expect(youtubeThumbnail("https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg", synthetic)).toBeTruthy();
+  for (const value of ["https://example.com/vi/" + synthetic + "/mqdefault.jpg", "https://i.ytimg.com/vi/synthetic02/mqdefault.jpg", "https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg?x=1", "http://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg"]) expect(youtubeThumbnail(value, synthetic)).toBeUndefined();
 });

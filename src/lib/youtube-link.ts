@@ -18,5 +18,17 @@ export function parseYoutubeVideo(value: string): string | null {
   } catch { return null; }
 }
 export const youtubeWatchUrl = (id: string) => youtubeVideoId.test(id) ? "https://www.youtube.com/watch?v=" + id : null;
-export type YoutubeResult = { id: string; title: string; channel: string };
+export type YoutubeResult = { id: string; title: string; channel: string; thumbnail?: string };
 export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string };
+
+
+// Only provider thumbnail metadata for this exact video, never arbitrary URLs.
+export function youtubeThumbnail(value: unknown, id: string): string | undefined {
+  if (typeof value !== "string" || !youtubeVideoId.test(id)) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && url.hostname === "i.ytimg.com" && !url.username && !url.password && !url.port && !url.search && !url.hash
+      && new RegExp("^/vi(?:_webp)?/" + id + "/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(?:jpg|webp)$").test(url.pathname)) return url.href;
+  } catch { /* invalid metadata */ }
+}
+export const PODCAST_DISCOVERY_QUERY = "podcast interviews learning";
