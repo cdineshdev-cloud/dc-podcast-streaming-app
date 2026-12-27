@@ -56,7 +56,7 @@ export const config = {
       { type: "header", key: "sec-purpose", value: ".*(?:prefetch|prerender).*" },
       { type: "query", key: "_rsc", value: ".*" },
     ] },
-    { source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js|embed/study-desktop(?:/|$)).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
+    { source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js|pod-encoder-v013|embed/study-desktop(?:/|$)).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
 };
 
 
