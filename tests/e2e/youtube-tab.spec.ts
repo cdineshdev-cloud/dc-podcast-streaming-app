@@ -72,6 +72,9 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     await expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + syntheticId + "?autoplay=0&playsinline=1&enablejsapi=1&origin="+encodeURIComponent(origin));
     await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     const controls=page.getByRole("group",{name:"YouTube playback controls"});await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeEnabled();await controls.getByRole("button",{name:"Play",exact:true}).click();await expect(controls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();await controls.getByRole("button",{name:"Pause",exact:true}).click();await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeVisible();await controls.getByLabel("YouTube playback speed").selectOption("1.5");await expect(controls.getByLabel("YouTube playback speed")).toHaveValue("1.5");
+    await expect(frame).toHaveAttribute("allowfullscreen","");
+    const full=controls.getByRole("button",{name:"Full screen",exact:true});await expect(full).toBeVisible();
+    if(await page.evaluate(()=>document.fullscreenEnabled)){await full.click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.tagName)).toBe("IFRAME");await page.evaluate(()=>document.exitFullscreen());await expect.poll(()=>page.evaluate(()=>document.fullscreenElement!==null)).toBe(false);await expect(frame).toBeVisible();}
     const box = await frame.boundingBox(); expect(box?.width).toBeGreaterThanOrEqual(200); expect(box?.height).toBeGreaterThanOrEqual(200);
     expect(box?.x).toBeGreaterThanOrEqual(0); expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

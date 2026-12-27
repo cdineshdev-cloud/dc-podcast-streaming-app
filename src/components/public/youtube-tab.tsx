@@ -51,11 +51,12 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
   useEffect(() => {
     if (!frameBox.current || !selected?.approved) return;
     const box = frameBox.current;
-    const size = () => { const r = box.getBoundingClientRect(); setLargeEnough(r.width >= 200 && r.height >= 200); if (r.width < 200 || r.height < 200) stopVideo(); };
+    const isFullscreen=()=>!!document.fullscreenElement&&box.contains(document.fullscreenElement);
+    const size = () => { if(isFullscreen()){setLargeEnough(true);return;}const r = box.getBoundingClientRect(); setLargeEnough(r.width >= 200 && r.height >= 200); if (r.width < 200 || r.height < 200) stopVideo(); };
     const observer = new ResizeObserver(size); observer.observe(box); size();
     let entered = false;
     const intersection = new IntersectionObserver(([entry]) => {
-      const show = entry.isIntersecting && entry.intersectionRatio >= .5;
+      const show = isFullscreen() || (entry.isIntersecting && entry.intersectionRatio >= .5);
       setInView(show);
       if (entered && !show) stopVideo();
       if (show) entered = true;

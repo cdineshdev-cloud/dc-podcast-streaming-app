@@ -29,7 +29,9 @@ type Props={id:string;title:string;remote:boolean;canPrevious:boolean;canNext:bo
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
- const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");
+ const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);
+ useEffect(()=>{const update=()=>setFullscreen(!!container.current?.contains(document.fullscreenElement));document.addEventListener("fullscreenchange",update);update();return()=>document.removeEventListener("fullscreenchange",update);},[]);
+ async function toggleFullscreen(){const frame=container.current?.querySelector("iframe");if(!frame)return;try{if(document.fullscreenElement===frame){await document.exitFullscreen();return;}if(typeof frame.requestFullscreen==="function"&&document.fullscreenEnabled){await frame.requestFullscreen();return;}setNotice("Use the full screen control in the official YouTube player.");}catch{setNotice("Full screen is unavailable in this browser. Use the official player control.");}}
  useEffect(()=>{
   const host=container.current;if(!host)return;
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
@@ -37,7 +39,7 @@ export function OfficialYoutubePlayer(props:Props){
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
   frame.src=url.href;frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");frame.setAttribute("allow","autoplay; encrypted-media; fullscreen");frame.setAttribute("allowfullscreen","");
   host.append(frame);
-  const visible=()=>!disposed&&frameVisible&&document.visibilityState==="visible"&&frame.isConnected&&frame.getBoundingClientRect().width>=200&&frame.getBoundingClientRect().height>=200;
+  const visible=()=>!disposed&&(frameVisible||document.fullscreenElement===frame)&&document.visibilityState==="visible"&&frame.isConnected&&frame.getBoundingClientRect().width>=200&&frame.getBoundingClientRect().height>=200;
   const report=()=>{
    if(disposed||!connected||!player)return;
    try{
@@ -48,7 +50,7 @@ export function OfficialYoutubePlayer(props:Props){
     if(p.remote)setVideoRemote(visible()?{state:next,command:c=>commandRef.current(c)}:null);
    }catch{/* Native iframe controls remain available. */}
   };
-  const observer=new IntersectionObserver(([entry])=>{frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;if(!frameVisible){try{player?.pauseVideo();}catch{}if(props.remote)setVideoRemote(null);}else report();},{threshold:[.5]});observer.observe(frame);
+  const observer=new IntersectionObserver(([entry])=>{frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;if(!frameVisible&&document.fullscreenElement!==frame){try{player?.pauseVideo();}catch{}if(props.remote)setVideoRemote(null);}else report();},{threshold:[.5]});observer.observe(frame);
   commandRef.current=c=>{
    if(!connected||!player||!visible())return;
    try{
@@ -76,6 +78,7 @@ export function OfficialYoutubePlayer(props:Props){
  <button disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}>Previous</button>
  <button disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?"Pause":"Play"}</button>
  <button disabled={!ready||!props.canNext} onClick={()=>send("next")}>Next</button>
+ <button type="button" aria-pressed={fullscreen} onClick={()=>void toggleFullscreen()}>{fullscreen?"Exit full screen":"Full screen"}</button>
  {ready&&state.rates.length>0&&<label>Speed <select aria-label="YouTube playback speed" value={state.rate} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"speed",rate:Number(e.target.value)})}>{state.rates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label>}
  </div>{ready&&state.canSeek&&state.durationSeconds!==null&&<label>Seek <input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/></label>}{notice&&<p role="status">{notice}</p>}</>;
 }
