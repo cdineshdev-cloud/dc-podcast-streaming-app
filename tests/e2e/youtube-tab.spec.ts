@@ -348,6 +348,8 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   await expect(iframe).toBeVisible();
   await expect(player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"})).toBeVisible();
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  // Playback uses a plain dim backdrop, never a GPU-intensive blur layer.
+  expect(await player.evaluate(el=>getComputedStyle(el,"::backdrop").backdropFilter)).toBe("none");
   const first=await iframe.boundingBox(), dialogBounds=await player.boundingBox();
   expect(first!.width).toBeGreaterThanOrEqual(dialogBounds!.width-2);
   const card=await player.locator(".youtube-up-next-thumb").first().boundingBox();
@@ -406,6 +408,9 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   await player.getByRole("button",{name:"Full screen",exact:true}).click();
   await expect.poll(()=>iframe.evaluate(el=>document.fullscreenElement===el)).toBe(true);
   const dimensions=await iframe.boundingBox();
+  const fsViewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
+  expect(Math.abs(dimensions!.width-fsViewport.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(dimensions!.height-fsViewport.height)).toBeLessThanOrEqual(1);
   expect(dimensions!.width).toBeGreaterThanOrEqual(200);
   expect(dimensions!.height).toBeGreaterThanOrEqual(200);
   if(info.project.name==="mobile-chromium"){
