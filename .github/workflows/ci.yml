@@ -27,9 +27,7 @@ jobs:
       - name: Install Chromium for native UI regression
         run: npx playwright install --with-deps chromium
       - name: Native local YouTube upload encoder (synthetic media only)
-        run: |
-          ffprobe -version | head -n 1
-          node tests/native/youtube-encoder.mjs
+        run: node tests/native/youtube-encoder.mjs
       - name: Native production listener and responsive UI
         env:
           NEXT_TELEMETRY_DISABLED: "1"

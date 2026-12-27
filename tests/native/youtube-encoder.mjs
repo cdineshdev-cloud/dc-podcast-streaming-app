@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "@playwright/test";
 import { createServer } from "node:http";
-import { readFile,writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import ts from "typescript";
 const source=await readFile("src/lib/youtube-audio-video.ts","utf8");
 const transpiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -34,13 +32,34 @@ try {
    const file=new File([bytes],"synthetic-silence.wav",{type:"audio/wav"});
    const progress=[];
    const video=await window.prepareYoutubeVideo(file,"Synthetic Pod test",undefined,new AbortController().signal,p=>progress.push(p));
-   return {bytes:Array.from(new Uint8Array(await video.arrayBuffer())),type:video.type,progress};
+   const url=URL.createObjectURL(video);
+   const player=document.createElement("video");
+   const media=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error("Browser metadata timed out")),5000);player.onloadedmetadata=()=>{clearTimeout(timer);resolve({width:player.videoWidth,height:player.videoHeight,duration:player.duration});};player.onerror=()=>{clearTimeout(timer);reject(Error("Browser could not decode the generated MP4"));};player.src=url;player.preload="metadata";});
+   URL.revokeObjectURL(url);
+   return {bytes:Array.from(new Uint8Array(await video.arrayBuffer())),type:video.type,progress,media};
  });
- const file=resolve(tmpdir(),"pod-synthetic-upload.mp4");await writeFile(file,Buffer.from(result.bytes));
- const details=JSON.parse(execFileSync("ffprobe",["-v","error","-show_entries","format=duration,size:stream=codec_type,codec_name,width,height","-of","json",file],{encoding:"utf8"}));
+ const buffer=Buffer.from(result.bytes);
+ // Independently parse container track/sample-entry boxes; the browser must
+ // also decode dimensions and duration. No external system ffprobe dependency.
+ function boxes(start,end){
+   const list=[];for(let offset=start;offset+8<=end;){
+     const length=buffer.readUInt32BE(offset),type=buffer.toString("ascii",offset+4,offset+8);
+     const header=length===1?16:8,size=length===0?end-offset:length===1?Number(buffer.readBigUInt64BE(offset+8)):length;
+     assert.ok(Number.isSafeInteger(size)&&size>=header&&offset+size<=end,"Invalid MP4 box size");
+     list.push({type,start:offset+header,end:offset+size});offset+=size;
+   }return list;
+ }
+ const child=(parent,name)=>boxes(parent.start,parent.end).find(b=>b.type===name);
+ const moov=boxes(0,buffer.length).find(b=>b.type==="moov");assert.ok(moov);
+ const tracks=boxes(moov.start,moov.end).filter(b=>b.type==="trak").map(track=>{
+   const mdia=child(track,"mdia"),hdlr=child(mdia,"hdlr"),minf=child(mdia,"minf"),stbl=child(minf,"stbl"),stsd=child(stbl,"stsd");
+   return {kind:buffer.toString("ascii",hdlr.start+8,hdlr.start+12),codec:buffer.toString("ascii",stsd.start+12,stsd.start+16)};
+ });
  assert.equal(result.type,"video/mp4");assert.equal(result.progress.at(-1),100);
- assert.ok(details.streams.some(s=>s.codec_type==="video"&&s.width===1280&&s.height===720));
- assert.ok(details.streams.some(s=>s.codec_type==="audio"));assert.ok(Number(details.format.duration)>=1.9&&Number(details.format.duration)<=3.1);
+ assert.ok(tracks.some(s=>s.kind==="vide"&&s.codec==="avc1"));
+ assert.ok(tracks.some(s=>s.kind==="soun"&&s.codec==="mp4a"));
+ assert.equal(result.media.width,1280);assert.equal(result.media.height,720);
+ assert.ok(result.media.duration>=1.9&&result.media.duration<=2.1);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({test:"actual-browser-wasm-audio-conversion",type:result.type,progress:result.progress.at(-1),details,errors,pass:true},null,2));
+ console.log(JSON.stringify({test:"actual-browser-wasm-audio-conversion",type:result.type,progress:result.progress.at(-1),media:result.media,tracks,byteSize:buffer.length,errors,pass:true},null,2));
 }finally{await browser.close();server.close()}
