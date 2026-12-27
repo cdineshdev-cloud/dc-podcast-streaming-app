@@ -14,7 +14,7 @@ async function geometry(nav: Locator) {
     }),
   }));
 }
-test("optional YouTube tab fits the standalone nav; checked visible iframe stops when OFF; child stays three tabs", async ({ page, baseURL }, info) => {
+test("optional YouTube fits standalone and embedded navs; approved players stop when OFF", async ({ page, baseURL }, info) => {
   const mobile = info.project.name === "mobile-chromium", origin = new URL(baseURL!).origin;
   let enabled = true, metadataRequests = 0, visibilityRequests = 0, iframeRequests = 0;
   const external: string[] = [], errors: string[] = [];
@@ -81,8 +81,32 @@ test("optional YouTube tab fits the standalone nav; checked visible iframe stops
     await expect(nav.getByRole("button", { name: "Home", exact: true })).toBeVisible();
     await expect(nav.getByRole("button")).toHaveCount(3);
     await expect(nav.getByRole("button", { name: "YouTube", exact: true })).toHaveCount(0);
-    expect(visibilityRequests).toBe(before);
-    console.log("YOUTUBE_NATIVE_MOCKED", JSON.stringify({ width, buttons: g.buttons, iframe: box, offUnloaded: true, childTabs: 3 }));
+    await expect.poll(() => visibilityRequests).toBeGreaterThan(before);
+    expect(await nav.getByRole("button", { name: "YouTube", exact: true }).count()).toBe(0);
+    enabled = true;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(nav.getByRole("button", { name: "YouTube", exact: true })).toBeVisible();
+    await expect(nav.getByRole("button")).toHaveCount(4);
+    const childGeometry = await geometry(nav);
+    expect(childGeometry.overflow).toBe(false);
+    expect(childGeometry.buttons.map(b => b.name)).toEqual(["Home", "Search", "Library", "YouTube"]);
+    for (const b of childGeometry.buttons) { expect(b.width).toBeGreaterThanOrEqual(43.9); expect(b.height).toBeGreaterThanOrEqual(43.9); expect(b.fit).toBe(true); expect(b.hit).toBe(true); }
+    const childYoutube = nav.getByRole("button", { name: "YouTube", exact: true });
+    await (mobile ? childYoutube.tap() : childYoutube.click());
+    await expect(page).toHaveURL(origin + "/embed/study-desktop");
+    const childInput = page.getByLabel("YouTube or YouTube Music video link");
+    await expect(childInput).toBeVisible(); await childInput.fill("https://www.youtube.com/watch?v=" + syntheticId);
+    const childWatch = page.getByRole("button", { name: "Watch", exact: true }); await expect(childWatch).toBeEnabled();
+    const beforeMetadata = metadataRequests, beforeFrames = iframeRequests;
+    await (mobile ? childWatch.tap() : childWatch.click());
+    await expect(frame).toBeVisible(); await expect.poll(() => iframeRequests).toBe(beforeFrames + 1);
+    expect(metadataRequests).toBe(beforeMetadata + 1);
+    const childBox = await frame.boundingBox(); expect(childBox?.width).toBeGreaterThanOrEqual(200); expect(childBox?.height).toBeGreaterThanOrEqual(200);
+    enabled = false;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(frame).toHaveCount(0); await expect(childInput).toHaveCount(0);
+    await expect(nav.getByRole("button")).toHaveCount(3);
+    console.log("YOUTUBE_NATIVE_MOCKED", JSON.stringify({ width, buttons: g.buttons, iframe: box, childGeometry, childBox, offUnloaded: true, childTabs: 4 }));
   }
   expect(external).toEqual([]); expect(errors).toEqual([]);
 });

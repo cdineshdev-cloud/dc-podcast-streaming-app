@@ -26,7 +26,7 @@ async function youtubeRequest(body: unknown, signal: AbortSignal) {
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "YouTube is unavailable.");
   return data;
 }
-export function YoutubePanel({ onBack }: { onBack?: () => void } = {}) {
+export function YoutubePanel({ onBack, onVisibilityChange }: { onBack?: () => void; onVisibilityChange?: (visible: boolean) => void } = {}) {
   const [query, setQuery] = useState(""), [link, setLink] = useState(""), [results, setResults] = useState<YoutubeResult[]>([]), [selected, setSelected] = useState<{ id: string; title: string; approved: boolean } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [visible, setVisible] = useState(true);
   const pending = useRef<AbortController | null>(null);
@@ -40,6 +40,7 @@ export function YoutubePanel({ onBack }: { onBack?: () => void } = {}) {
     setActiveAllowed(false);
   }, []);
   const status = useYoutubeAvailability(true, 15_000, stopVideo);
+  useEffect(() => { onVisibilityChange?.(status.visible); }, [status.visible, onVisibilityChange]);
   useEffect(() => {
     const check = () => { setVisible(document.visibilityState === "visible"); if (document.visibilityState !== "visible") stopVideo(); };
     const leave = stopVideo;
@@ -111,11 +112,11 @@ export function YoutubePanel({ onBack }: { onBack?: () => void } = {}) {
       </section>;
 }
 export function YoutubeTab() {
-  const status = useYoutubeAvailability(true, 15_000);
+  const [visible, setVisible] = useState(false);
   return <div className="app-shell youtube-shell">
-    <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><YoutubeNavigation visible={status.visible} /><div className="sidebar-footer"><ThemePicker showLabel /></div></aside>
+    <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><YoutubeNavigation visible={visible} /><div className="sidebar-footer"><ThemePicker showLabel /></div></aside>
     <main className="main-content"><header className="topbar"><button className="mobile-brand" onClick={() => navigate("/")}><Headphones /> Pod</button><div className="topbar-actions"><ThemePicker /></div></header>
-      <div className="content-wrap"><YoutubePanel onBack={() => navigate("/")} /></div>
-    </main><YoutubeNavigation mobile visible={status.visible} />
+      <div className="content-wrap"><YoutubePanel onBack={() => navigate("/")} onVisibilityChange={setVisible} /></div>
+    </main><YoutubeNavigation mobile visible={visible} />
   </div>;
 }
