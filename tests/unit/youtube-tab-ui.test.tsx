@@ -137,9 +137,9 @@ it("accepts only exact official thumbnails for the matching video", () => {
 });
 
 
-it("curates Indian learning creators and stores bounded tab-only positions by video ID", () => {
+it("curates dynamic learning interests and stores bounded tab-only positions by video ID", () => {
   expect(PODCAST_DISCOVERY_QUERY.length).toBeLessThanOrEqual(100);
-  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Gopinath", "Raj Shamani", "Diary of a CEO", "Study skills", "Lifestyle"]));
+  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Interviews", "Mindset", "Habits", "Study skills", "Lifestyle"]));
   rememberYoutubePosition("resumeId001", 37);
   rememberYoutubePosition("resumeId002", 12);
   expect(youtubeResumePosition("resumeId001")).toBe(37);

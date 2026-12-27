@@ -146,3 +146,37 @@
 
 .youtube-suggestion-videos{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
 .youtube-suggestion-videos>button{width:100%;min-width:0;justify-content:flex-start;text-align:left}
+
+.youtube-card-attribution{display:inline-flex;vertical-align:middle;align-items:center;gap:3px;margin-left:4px}
+.youtube-card-attribution img{width:16px;height:11px;object-fit:contain}
+.youtube-skeleton-card{display:grid;gap:0;border-radius:22px;overflow:hidden;background:var(--yt-card);min-width:0}
+.youtube-skeleton-card>span{display:block;aspect-ratio:16/9;background:var(--surface-2)}
+.youtube-skeleton-card>div{display:grid;gap:9px;padding:14px}
+.youtube-skeleton-card i{display:block;height:12px;border-radius:9px;background:var(--surface-2)}
+.youtube-skeleton-card i:last-child{width:53%}
+@media(prefers-reduced-motion:no-preference){.youtube-skeleton-card{animation:pod-loading 1.35s ease-in-out infinite alternate}}
+@keyframes pod-loading{from{opacity:.65}to{opacity:1}}
+
+/* Full-screen short video navigation uses real scroll snapping. Only the
+ * current pane contains a YouTube iframe; adjacent panes are thumbnails. */
+.youtube-panel .youtube-now-playing[data-short="true"]{width:100%;height:100dvh;margin:0;border-radius:0}
+.youtube-now-playing[data-short="true"] .youtube-now-header{padding-block:6px}
+.youtube-now-playing[data-short="true"] .youtube-now-body{padding:0;position:relative;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain}
+.youtube-short-current,.youtube-short-preview{min-height:100%;height:auto;scroll-snap-align:start;scroll-snap-stop:always;box-sizing:border-box}
+.youtube-short-current{padding:8px 12px;display:grid;align-content:center;justify-items:center;gap:4px;min-width:0}
+.youtube-now-playing[data-short="true"] .youtube-official-frame{width:min(100%,360px);max-height:max(200px,calc(100dvh - 240px));min-height:200px;border-radius:16px}
+.youtube-now-playing[data-short="true"] .youtube-now-copy{padding:8px 0 2px}
+.youtube-now-playing[data-short="true"] .youtube-now-copy h2{font-size:17px}
+.youtube-now-playing[data-short="true"] .youtube-now-copy>span{font-size:12px}
+.youtube-now-playing[data-short="true"] .youtube-progress{padding:3px 0}
+.youtube-now-playing[data-short="true"] .youtube-player-controls{gap:4px;margin-top:0}
+.youtube-now-playing[data-short="true"] .youtube-transport .youtube-primary-play{width:48px;height:48px}
+.youtube-now-playing[data-short="true"] .youtube-transport{grid-template-columns:repeat(2,minmax(44px,1fr)) 48px repeat(2,minmax(44px,1fr))}
+.youtube-short-swipe{font-size:11px;color:var(--muted);text-align:center}
+.youtube-panel .youtube-short-preview{width:100%;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px;background:var(--bg);color:var(--text);border:0;border-radius:0;padding:20px}
+.youtube-short-preview img{width:min(320px,90%);height:auto;object-fit:contain;border-radius:18px}
+.youtube-short-preview strong{font-size:20px;max-width:440px}
+.youtube-short-preview small{color:var(--muted)}
+
+.youtube-now-playing[data-short="true"] .youtube-official-frame{width:min(100%,360px);height:clamp(200px,calc(100dvh - 240px),640px);max-height:none;aspect-ratio:auto}
+.youtube-now-playing[data-short="true"] .youtube-official-frame iframe{height:100%;width:100%;aspect-ratio:auto}

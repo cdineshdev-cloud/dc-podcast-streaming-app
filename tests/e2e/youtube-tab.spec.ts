@@ -155,7 +155,7 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await page.route("**/api/youtube", route => {
     if(route.request().method()==="GET")return route.fulfill({json:{visible:true,available:true}});
     const payload=route.request().postDataJSON();
-    return route.fulfill({json:payload.action==="recommendations"||payload.action==="search"?{results:[{id:syntheticId,title:"Video focus fixture",channel:"Fixture"}]}:{id:payload.id,title:"Video focus fixture",approved:true}});
+    return route.fulfill({json:payload.action==="shorts"?{results:[{id:syntheticId,title:"First short fixture",channel:"Fixture"},{id:nextId,title:"Next short fixture",channel:"Fixture"}]}:payload.action==="recommendations"||payload.action==="search"?{results:[{id:syntheticId,title:"Video focus fixture",channel:"Fixture"}]}:{id:payload.id,title:payload.id===nextId?"Next short fixture":"Video focus fixture",approved:true}});
   });
   await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.time=Number(new URL(frame.src).searchParams.get("start")||0);this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return this.time}getDuration(){return 100}getPlaybackRate(){return 1}getAvailablePlaybackRates(){return [1]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(n){this.time=n}setPlaybackRate(){}destroy(){}}}`}));
   await page.route("https://www.youtube.com/embed/**",route=>route.fulfill({contentType:"text/html",body:"<p>Synthetic visible player, no media.</p>"}));
@@ -203,4 +203,15 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await expect(videoMini).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
   await expect.poll(()=>audio.evaluate((a:HTMLAudioElement)=>!a.paused)).toBe(true);
+  await nav("YouTube").click();
+  await page.getByRole("button",{name:"Shorts",exact:true}).click();
+  await page.getByRole("button",{name:"Watch First short fixture (result 1)"}).click();
+  await expect(player.locator("iframe")).toBeVisible();
+  await expect(player).toHaveAttribute("data-short","true");
+  expect(await audio.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
+  await player.locator(".youtube-now-body").evaluate(el=>el.scrollTop=el.scrollHeight);
+  const nextShort=player.locator("iframe[title='Next short fixture']");
+  await expect(nextShort).toBeVisible();
+  await expect(player.locator("iframe")).toHaveCount(1);
+  await expect(player.getByRole("button",{name:"Close player"})).toBeVisible();
 });
