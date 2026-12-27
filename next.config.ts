@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
+      { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi/**" },
+      { protocol: "https", hostname: "i.ytimg.com", pathname: "/vi_webp/**" },
     ],
   },
   async headers() {
@@ -83,4 +85,5 @@ const nextConfig: NextConfig = {
 };
 
 export default nextConfig;
+
 
