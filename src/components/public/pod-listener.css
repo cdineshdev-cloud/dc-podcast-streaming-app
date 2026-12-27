@@ -606,3 +606,78 @@
   border-radius:50%;box-shadow:0 0 0 8px #7788e326,0 0 0 17px #7788e318,0 0 0 24px #7788e30e;
 }
 :root[data-theme] .app-shell .pod-audio-now .pod-audio-stage .cover-hero > span {display:none}
+
+/* A floating audio artwork card, never a viewport-width bottom transport bar.
+   Match the video dock footprint while keeping native controls accessible. */
+:root[data-theme] .app-shell .pod-audio-mini {
+  position:fixed;inset:auto calc(12px + var(--pod-safe-right,0px)) 16px auto;
+  width:min(224px,calc(100% - 24px - var(--pod-safe-left,0px) - var(--pod-safe-right,0px)));
+  max-height:calc(100dvh - 32px);height:auto;min-height:0;z-index:50;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:0;
+  padding:0 0 4px;border-radius:12px;overflow:auto;overscroll-behavior:contain;
+}
+.app-shell .pod-audio-mini-stage {
+  width:100%;height:auto;aspect-ratio:16/9;position:relative;overflow:hidden;
+  border-radius:11px 11px 0 0;background:var(--surface);
+}
+:root[data-theme] .app-shell .pod-audio-mini-stage .cover-hero {
+  width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;box-shadow:none;
+}
+:root:is([data-theme="light"],[data-theme="dark"]) .app-shell .pod-audio-mini-stage .cover-hero {
+  --pod-theme-cover:linear-gradient(140deg,#c43f72,#7d265f 55%,#422c65);
+  --pod-theme-cover-ink:#fff;
+}
+.app-shell .pod-audio-mini-stage .cover-hero img {object-fit:contain;background:var(--surface);}
+.app-shell .pod-audio-mini-stage .cover-hero > svg {width:30px;height:30px;}
+.app-shell .pod-audio-mini-stage > span {
+  position:absolute;bottom:5px;right:5px;display:flex;align-items:center;gap:3px;
+  padding:3px 6px;border-radius:8px;font-size:10px;color:var(--text);background:var(--bg);
+}
+:root[data-theme] .app-shell .pod-audio-mini-heading {
+  display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;min-width:0;
+}
+:root[data-theme] .app-shell .pod-audio-mini .now-playing-summary {
+  width:100%;min-height:44px;min-width:0;padding:4px 7px;gap:3px;border-radius:6px;
+}
+:root[data-theme] .app-shell .pod-audio-mini .now-playing-summary strong {font-size:12px;}
+:root[data-theme] .app-shell .pod-audio-mini .now-playing-summary small {font-size:10px;max-width:100%;}
+:root[data-theme] .app-shell .pod-audio-mini .now-playing-summary > svg {display:block;flex:none;width:15px;height:15px;color:var(--muted);}
+.app-shell .pod-audio-mini-close {
+  display:grid;place-items:center;width:44px;height:44px;min-width:44px;border:0;border-radius:6px;
+  background:transparent;color:var(--muted);cursor:pointer;
+}
+.app-shell .pod-audio-mini-close svg {width:19px;height:19px;}
+:root[data-theme] .app-shell .pod-audio-mini .player-center {display:grid;grid-template-columns:minmax(0,1fr);gap:0;}
+:root[data-theme] .app-shell .pod-audio-mini .player-controls {
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0;
+}
+:root[data-theme] .app-shell .pod-audio-mini .player-controls button {
+  display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;flex:0 0 44px;
+}
+:root[data-theme] .app-shell .pod-audio-mini .player-controls button svg {width:19px;height:19px;}
+:root[data-theme] .app-shell .pod-audio-mini .player-progress {
+  position:static;display:grid;grid-template-columns:28px minmax(0,1fr) 34px;
+  align-items:center;gap:4px;padding:0 6px;min-height:28px;
+}
+:root[data-theme] .app-shell .pod-audio-mini .player-progress span {display:block;text-align:center;font-size:10px;}
+:root[data-theme] .app-shell .pod-audio-mini .player-progress input {height:24px;margin:0;width:100%;}
+:root[data-theme] .app-shell .pod-audio-mini .volume-control {
+  display:flex;align-items:center;gap:2px;padding:0 7px 0 2px;min-height:44px;
+}
+:root[data-theme] .app-shell .pod-audio-mini .volume-control button {width:44px;height:44px;min-width:44px;min-height:44px;}
+:root[data-theme] .app-shell .pod-audio-mini .volume-control input {min-width:0;margin:0;}
+.app-shell .pod-audio-mini .pod-playback-strip {border-radius:0 0 10px 10px;position:sticky;bottom:0;grid-row:auto;width:100%;}
+.app-shell.has-audio-dock {padding-bottom:0;}
+.app-shell.has-audio-dock .content-wrap {padding-bottom:calc(306px + env(safe-area-inset-bottom,0px));}
+@media(max-width:720px),(orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  :root[data-theme] .app-shell .pod-audio-mini {
+    inset:auto calc(10px + var(--pod-safe-right,0px)) calc(80px + env(safe-area-inset-bottom,0px)) auto;
+    max-height:calc(100dvh - 92px - env(safe-area-inset-bottom,0px));
+  }
+  .app-shell.has-audio-dock {padding-bottom:calc(72px + env(safe-area-inset-bottom,0px));}
+  .app-shell.has-audio-dock .content-wrap {padding-bottom:306px;}
+}
+@media(orientation:landscape) and (max-height:500px) {
+  :root[data-theme] .app-shell .pod-audio-mini-stage {height:52px;aspect-ratio:auto;}
+  .app-shell.has-audio-dock .content-wrap {padding-bottom:232px;}
+}

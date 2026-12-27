@@ -34,6 +34,10 @@ export function youtubeThumbnail(value: unknown, id: string): string | undefined
       && new RegExp("^/vi(?:_webp)?/" + id + "/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(?:jpg|webp)$").test(url.pathname)) return url.href;
   } catch { /* invalid metadata */ }
 }
+/** An explicit Hindi query is distinct from generic Indian/English/Tamil
+ * discovery. This checks only search intent, never a video's spoken language. */
+export const hasHindiSearchIntent = (query: string): boolean =>
+ !/\b(?:no|not|without|exclude|avoid|except)\s+hindi\b/i.test(query) && (/\bhindi\b/i.test(query) || [...query].some(char => /\p{Script=Devanagari}/u.test(char) && /\p{Letter}/u.test(char)));
 export const PODCAST_DISCOVERY_QUERY = "featured";
 export const PODCAST_TOPICS = [
   { label: "Interviews", query: "Indian podcast interviews" },

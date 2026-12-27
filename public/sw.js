@@ -1,5 +1,5 @@
-const SHELL_CACHE = "dc-podcast-shell-v8";
-const PREVIOUS_SHELL_CACHE = "dc-podcast-shell-v7";
+const SHELL_CACHE = "dc-podcast-shell-v9";
+const PREVIOUS_SHELL_CACHE = "dc-podcast-shell-v8";
 const NAVIGATION_TIMEOUT_MS = 2500;
 const STATIC_PREFIXES = ["/_next/static/", "/icons/"];
 const staticAsset = (path) => STATIC_PREFIXES.some((prefix) => path.startsWith(prefix));
@@ -177,3 +177,4 @@ self.addEventListener("fetch", (event) => {
     })());
   }
 });
+

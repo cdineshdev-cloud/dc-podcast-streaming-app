@@ -37,6 +37,7 @@ interface PlayerContextValue {
   downloadProgress: Record<string, number>;
   playEpisode: (episode: Episode, queue?: Episode[]) => Promise<void>;
   togglePlay: () => Promise<void>;
+  dismiss: () => void;
   setPlayback: (play: boolean) => Promise<void>;
   seek: (seconds: number) => void;
   skip: (delta: number) => void;
@@ -79,6 +80,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   const sleepRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sleepDeadline = useRef<{ at: number } | null>(null);
   const lastSavedRef = useRef<number>(0);
+  const dismissCheckpoint = useRef<{ id: string; saved: Promise<unknown> } | null>(null);
   const [current, setCurrent] = useState<Episode | null>(null);
   const [queue, setQueue] = useState<Episode[]>([]);
   const [playing, setPlaying] = useState(false);
@@ -125,7 +127,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     setStates((previous) => ({
       ...previous, [id]: { episodeId: id, progress: time, completed, lastPlayedAt, reaction: previous[id]?.reaction ?? null },
     }));
-    void saveProgress(id, time, duration, ended).catch(() => undefined);
+    return saveProgress(id, time, duration, ended).catch(() => undefined);
   }, []);
 
   const requestPlay = useCallback(async (audio: HTMLAudioElement, token: number) => {
@@ -204,7 +206,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     try {
       const [playable, saved] = await Promise.all([
         (isOnlineOnly(policyRef.current, episode) ? Promise.resolve({ url: episode.audioUrl, revoke: false }) : getPlayableUrl(episode.audioUrl)).catch(() => ({ url: episode.audioUrl, revoke: false })),
-        getEpisodeState(episode.id).catch(() => undefined),
+        (dismissCheckpoint.current?.id === episode.id ? dismissCheckpoint.current.saved : Promise.resolve()).then(() => getEpisodeState(episode.id)).catch(() => undefined),
       ]);
       if (token !== generation.current || audioRef.current !== audio) {
         if (playable.revoke) URL.revokeObjectURL(playable.url);
@@ -226,6 +228,44 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
       setPlaybackError("Couldn’t open this episode. Tap Play to retry.");
     }
   }, [clearWaiting, journal, requestPlay]);
+
+  // Closing a floating player is not a delete operation. Fence late loads
+  // and save the selected track before releasing only the playback session.
+  const dismiss = useCallback(() => {
+    const audio = audioRef.current;
+    const active = source.current;
+    const selectedEpisode = selected.current;
+    if (audio && selectedEpisode) {
+      const saved = journal(audio);
+      if (saved) dismissCheckpoint.current = { id: selectedEpisode.id, saved };
+    }
+    ++generation.current;
+    ++playCommand.current;
+    pendingLoad.current = null;
+    wantsPlay.current = false;
+    clearWaiting();
+    selected.current = null;
+    source.current = null;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    if (active?.object) URL.revokeObjectURL(active.url);
+    if (sleepRef.current !== null) clearTimeout(sleepRef.current);
+    sleepRef.current = null;
+    sleepDeadline.current = null;
+    setSleepTimerState(null);
+    queueRef.current = [];
+    setQueue([]);
+    setCurrent(null);
+    setExpanded(false);
+    setPlaying(false);
+    setLoading(false);
+    setPlaybackError(null);
+    setCurrentTime(0);
+    setDuration(0);
+  }, [clearWaiting, journal]);
 
   const setPlayback = useCallback(async (play: boolean) => {
     const audio = audioRef.current;
@@ -254,8 +294,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
 
   const playEpisode = useCallback(async (episode: Episode, nextQueue?: Episode[]) => {
     if (episode.youtubeVideoId || !episode.audioUrl) return;
-    if (nextQueue) {
-      const audioQueue = nextQueue.filter(item => !item.youtubeVideoId && item.audioUrl);
+    if (nextQueue || !selected.current) {
+      const audioQueue = (nextQueue ?? [episode]).filter(item => !item.youtubeVideoId && item.audioUrl);
       queueRef.current = audioQueue;
       setQueue(audioQueue);
     }
@@ -467,10 +507,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
 
   const value = useMemo<PlayerContextValue>(() => ({
     current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
-    playEpisode, togglePlay, setPlayback, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
+    playEpisode, togglePlay, dismiss, setPlayback, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
     toggleRepeat: () => setRepeat((value) => !value), toggleExpanded: () => setExpanded((value) => !value),
     react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, isOnlineOnly: onlineOnly, updateAvailability,
-  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, onlineOnly, updateAvailability]);
+  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, dismiss, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, onlineOnly, updateAvailability]);
 
   const progress = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
   return (

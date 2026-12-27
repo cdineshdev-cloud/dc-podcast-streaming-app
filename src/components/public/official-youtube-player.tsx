@@ -40,7 +40,7 @@ export function OfficialYoutubePlayer(props:Props){
  useEffect(()=>{
   const host=container.current;if(!host)return;
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
-  let lastSaved=-1, observedPlayback=false, fullyVisible=false, autoplayAttempted=false;
+  let lastSaved=-1, observedPlayback=false, fullyVisible=false, autoplayAttempted=false, resumeAfterVisibility=false, visibilitySuspended=false, lastVisiblePlaying=Boolean(props.playWhenVisible);
   // A nonsecret, ephemeral playback-instance marker prevents queued host
   // commands for a previous video affecting the next one.
   const playbackEpoch=crypto.getRandomValues(new Uint32Array(1))[0] || 1;
@@ -69,7 +69,7 @@ export function OfficialYoutubePlayer(props:Props){
     savePosition();setState(next);
     // Native pause events after the page becomes hidden must not erase the
     // user's last visible playback intent. Nothing plays while hidden.
-    if(document.visibilityState==="visible" && (raw===0||raw===1||raw===2))p.onPlaybackIntent?.(raw===1);
+    if(document.visibilityState==="visible" && !visibilitySuspended && (raw===0||raw===1||raw===2)){lastVisiblePlaying=raw===1;p.onPlaybackIntent?.(lastVisiblePlaying);}
     if(p.remote)setVideoRemote(visible()?{state:next,command:c=>commandRef.current(c)}:null);
    }catch{/* Native iframe controls remain available. */}
   };
@@ -78,13 +78,33 @@ export function OfficialYoutubePlayer(props:Props){
    autoplayAttempted=true;
    try{player.playVideo();}catch{setNotice("Tap Play to start the video.");}
   };
-  const observer=new IntersectionObserver(([entry])=>{frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;fullyVisible=entry.isIntersecting&&entry.intersectionRatio>=.99;if(!frameVisible&&document.fullscreenElement!==frame){try{player?.pauseVideo();}catch{}if(props.remote)setVideoRemote(null);}else{tryVisibleAutoplay();report();}},{threshold:[.5,.99]});observer.observe(frame);
+  const observer=new IntersectionObserver(([entry])=>{
+   frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;
+   fullyVisible=entry.isIntersecting&&entry.intersectionRatio>=.99;
+   if(!frameVisible&&document.fullscreenElement!==frame){
+    // Moving an approved iframe from the watch view to the visible dock may
+    // briefly cross the viewport boundary. Pause while not visible, but keep
+    // the user's prior play intent instead of treating this as their pause.
+    if(!visibilitySuspended&&connected&&player){
+     try{const raw=player.getPlayerState();resumeAfterVisibility=raw===1||(raw===3&&lastVisiblePlaying);visibilitySuspended=true;}catch{}
+    }
+    try{player?.pauseVideo();}catch{}
+    if(props.remote)setVideoRemote(null);
+   }else{
+    if(visibilitySuspended&&fullyVisible&&visible()&&connected&&player){
+     const shouldResume=resumeAfterVisibility;
+     resumeAfterVisibility=false;visibilitySuspended=false;
+     if(shouldResume){try{player.playVideo();}catch{setNotice("Tap Play in the official video player.");}}
+    }
+    tryVisibleAutoplay();report();
+   }
+  },{threshold:[.5,.99]});observer.observe(frame);
   commandRef.current=c=>{
    if(!connected||!player||!visible())return;
    try{
     switch(c.action){
-     case "play":player.playVideo();break;
-     case "pause":player.pauseVideo();break;
+     case "play":resumeAfterVisibility=false;visibilitySuspended=false;player.playVideo();break;
+     case "pause":resumeAfterVisibility=false;visibilitySuspended=false;player.pauseVideo();break;
      case "seek":{const duration=player.getDuration();if(Number.isFinite(duration)&&duration>0)player.seekTo(Math.max(0,Math.min(c.seconds,duration)),true);break;}
      case "speed":if(player.getAvailablePlaybackRates().includes(c.rate))player.setPlaybackRate(c.rate);break;
      case "previous":if(latest.current.canPrevious)latest.current.onAdjacent(-1);break;

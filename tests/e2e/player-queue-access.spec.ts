@@ -47,6 +47,24 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   const lastTitle = (await rows.last().locator("h3").textContent())!;
   await rows.first().getByRole("button", { name: "Play " + firstTitle, exact: true }).click();
   const mini = page.getByRole("region", { name: "Audio player" });
+  const dockBounds = (await mini.boundingBox())!;
+  expect(dockBounds.width).toBeLessThanOrEqual(224);
+  expect(dockBounds.x + dockBounds.width).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  expect(dockBounds.x).toBeGreaterThan(0);
+  if (touch) {
+    const navBounds = (await page.getByRole("navigation", {name:"Mobile navigation"}).boundingBox())!;
+    expect(dockBounds.y + dockBounds.height).toBeLessThanOrEqual(navBounds.y);
+  }
+  await expect(mini.locator(".pod-audio-mini-stage")).toBeVisible();
+  await expect(mini.locator("video, iframe")).toHaveCount(0);
+  for (const name of ["Previous episode","Next episode","Rewind 10 seconds","Forward 10 seconds","Close audio player"]) {
+    const control = mini.getByRole("button",{name,exact:true});
+    await expect(control).toBeVisible();
+    const box = (await control.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
+  await page.screenshot({path:testInfo.outputPath("audio-mini-dock.png"),animations:"disabled"});
   const miniNext = mini.getByRole("button", { name: "Next episode", exact: true });
   await expect(miniNext).toBeEnabled();
   if (!touch) await expect(mini.getByRole("button", { name: "Previous episode", exact: true })).toBeDisabled();
@@ -118,5 +136,19 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await expect(prev).toBeDisabled();
   await expect(prev).toBeFocused();
   await expect(next).toBeEnabled();
+  await full.getByRole("button", { name: "Close Now Playing", exact: true }).click();
+  await mini.getByRole("button", { name: "Pause", exact: true }).click();
+  const seek = mini.getByRole("slider", { name: "Playback position" });
+  await seek.focus(); await seek.press("Home"); for (let i=0;i<7;i++) await seek.press("ArrowRight");
+  await expect.poll(() => page.locator("audio").evaluate((a:HTMLAudioElement) => a.currentTime)).toBeCloseTo(7,1);
+  await mini.getByRole("button", { name: "Close audio player" }).click();
+  await expect(mini).toHaveCount(0);
+  await expect(page.locator(".app-shell")).not.toHaveClass(/has-audio-dock/);
+  await expect.poll(() => page.locator("audio").evaluate((a:HTMLAudioElement) => !a.getAttribute("src") && a.paused)).toBe(true);
+  await expect(rows).toHaveCount(2);
+  await rows.first().getByRole("button", { name: "Play " + firstTitle, exact:true }).click();
+  await expect(mini).toBeVisible();
+  await expect.poll(() => page.locator("audio").evaluate((a:HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(7);
+  await expect(miniNext).toBeEnabled();
 });
 

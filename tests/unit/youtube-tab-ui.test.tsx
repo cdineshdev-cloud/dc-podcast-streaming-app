@@ -202,8 +202,41 @@ it("normal typed search sends the official search action and empty results expla
   fetchMock.mockResolvedValueOnce(Response.json({results:[]}));
   render(<YoutubeTab/>);
   const query=screen.getByLabelText("Search YouTube");
-  fireEvent.change(query,{target:{value:"Hindi habits"}});
+  fireEvent.change(query,{target:{value:"Indian habits"}});
   fireEvent.submit(query.closest("form")!);
   await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Indian habits"});
+});
+
+it("Hindi discovery suggestions remain strict, explicit submit permits Hindi and previous Hindi results cannot leak into suggestions",async()=>{
+  state.payload={visible:true,available:true};
+  render(<YoutubeTab/>);
+  vi.useFakeTimers();
+  const query=screen.getByLabelText("Search YouTube");
+  fetchMock.mockResolvedValueOnce(Response.json({results:[{id:"synthetic01",title:"Strict English habits",channel:"Fixture"}]}));
+  fireEvent.focus(query);fireEvent.change(query,{target:{value:"Hindi habits"}});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1000)});
   expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Hindi habits"});
+  fetchMock.mockResolvedValueOnce(Response.json({results:[{id:"synthetic02",title:"हिंदी habits",channel:"Fixture"}]}));
+  await act(async()=>{fireEvent.submit(query.closest("form")!)});
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({action:"searchHindi",query:"Hindi habits"});
+  expect(screen.getByRole("button",{name:"Watch हिंदी habits (result 1)"})).toBeVisible();
+  fetchMock.mockResolvedValueOnce(Response.json({results:[]}));
+  fireEvent.focus(query);fireEvent.change(query,{target:{value:"habits"}});
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1000)});
+  expect(screen.queryByRole("button",{name:"Watch suggestion हिंदी habits"})).toBeNull();
+  expect(JSON.parse(String(fetchMock.mock.calls[2][1].body))).toEqual({action:"search",query:"habits"});
+});
+it("reopening discovery rerolls even identical incoming verified pool, with no persistent recommendation history",async()=>{
+  state.payload={visible:true,available:true};
+  const incoming=[{id:"freshfeed01",title:"Fresh fixture A",channel:"A"},{id:"freshfeed02",title:"Fresh fixture B",channel:"B"}];
+  feedMock.mockImplementation(()=>Promise.resolve(Response.json({results:incoming})));
+  const view=render(<YoutubePanel showDiscovery={false}/>);
+  expect(feedMock).not.toHaveBeenCalled();
+  view.rerender(<YoutubePanel showDiscovery/>);
+  expect(await screen.findByRole("button",{name:"Watch Fresh fixture A (result 1)"})).toBeVisible();
+  view.rerender(<YoutubePanel showDiscovery={false}/>);
+  view.rerender(<YoutubePanel showDiscovery/>);
+  expect(await screen.findByRole("button",{name:"Watch Fresh fixture B (result 1)"})).toBeVisible();
+  expect(feedMock).toHaveBeenCalledTimes(2);
 });
