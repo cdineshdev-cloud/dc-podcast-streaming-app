@@ -174,7 +174,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showD
   }, [selected, stopVideo]);
   async function request(action: "search" | "shorts" | "lookup", value: string) {
     if (action === "lookup" && selected?.id === value && activeAllowed && inView) return;
-    if (action === "lookup") onVideoIntent?.();
+    if (action === "lookup") { setSuggesting(false); onVideoIntent?.(); }
     pending.current?.abort();
     const controller = new AbortController(); pending.current = controller;
     let timedOut = false;
@@ -235,7 +235,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showD
           </form>
           {suggesting && status.available && <div className="youtube-suggestions" aria-label="Search suggestions">
             {trimmed.length>=2 && <button type="button" onClick={()=>submitSearch(trimmed)} disabled={busy}><Search size={17} aria-hidden="true"/><span>Search “{trimmed}”</span></button>}
-            {trimmed ? videoSuggestions.map(item=><button key={item.id} type="button" disabled={busy} aria-label={"Watch suggestion "+item.title} onClick={()=>{setSuggesting(false);void request("lookup",item.id);}}><PlaySquare size={17} aria-hidden="true"/><span>{item.title}<small>{item.channel}</small></span></button>) : PODCAST_TOPICS.slice(0,5).map(topic=><button key={topic.label} type="button" disabled={busy} onClick={()=>submitSearch(topic.query)}><Search size={17} aria-hidden="true"/>{topic.label}</button>)}
+            {trimmed ? videoSuggestions.map(item=><button key={item.id} type="button" disabled={busy} aria-label={"Watch suggestion "+item.title} onClick={()=>void request("lookup",item.id)}><PlaySquare size={17} aria-hidden="true"/><span>{item.title}<small>{item.channel}</small></span></button>) : PODCAST_TOPICS.slice(0,5).map(topic=><button key={topic.label} type="button" disabled={busy} onClick={()=>submitSearch(topic.query)}><Search size={17} aria-hidden="true"/>{topic.label}</button>)}
             {suggestionBusy && !videoSuggestions.length && <small role="status">Checking YouTube…</small>}
           </div>}
         </div>
