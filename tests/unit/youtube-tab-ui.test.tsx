@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { YoutubeTab } from "@/components/public/youtube-tab";
+import { YoutubeTab, YoutubePanel } from "@/components/public/youtube-tab";
 import { PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, rememberYoutubePosition, youtubeResumePosition, youtubeThumbnail, type YoutubeAvailability } from "@/lib/youtube-link";
 const state = vi.hoisted(() => ({ payload: { visible: true, available: false } as YoutubeAvailability }));
 vi.mock("@/components/public/youtube-availability", () => ({ useYoutubeAvailability: () => state.payload }));
@@ -149,3 +149,15 @@ it("curates Indian learning creators and stores bounded tab-only positions by vi
   expect(youtubeResumePosition("resumeId001")).toBe(37);
 });
 
+
+it("shows loading rather than disabled and reuses a supplied available status",()=>{
+  const retry=vi.fn();
+  const view=render(<YoutubePanel availability={{visible:false,available:false,checking:true}}/>);
+  expect(screen.getByText("Connecting to YouTube…")).toBeVisible();
+  expect(screen.queryByText("YouTube is disabled or unavailable.")).toBeNull();
+  view.rerender(<YoutubePanel availability={{visible:false,available:false,checking:false,connectionError:true,refresh:retry}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Retry"}));
+  expect(retry).toHaveBeenCalledTimes(1);
+  view.rerender(<YoutubePanel availability={{visible:true,available:true,checking:false,refresh:retry}}/>);
+  expect(screen.getByLabelText("Search YouTube")).toBeEnabled();
+});

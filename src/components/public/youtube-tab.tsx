@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { ArrowLeft, Download, Headphones, Home, Library, Search, PlaySquare, Link2, X, ChevronDown, ExternalLink, MoreHorizontal } from "lucide-react";
 import { ThemePicker } from "./theme-picker";
-import { parseYoutubeVideo, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, youtubeResumePosition, type YoutubeResult } from "@/lib/youtube-link";
+import { parseYoutubeVideo, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, youtubeResumePosition, type YoutubeResult, type YoutubeAvailability } from "@/lib/youtube-link";
 import { useYoutubeAvailability } from "./youtube-availability";
 import { OfficialYoutubePlayer } from "./official-youtube-player";
 import { subscribePodAudioIntent } from "@/lib/media-focus";
@@ -44,8 +44,8 @@ function readResults(data: unknown): YoutubeResult[] {
 }
 export type YoutubeSelection = { id: string; title: string };
 export type YoutubePanelController = { open: (id: string) => void };
-export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showDiscovery = true, videoOwned = false, controllerRef, onVideoIntent, onVideoSelected, onVideoUnavailable }: {
-  onBack?: () => void; onVisibilityChange?: (visible: boolean) => void; remote?: boolean; showDiscovery?: boolean;
+export function YoutubePanel({ onBack, onVisibilityChange, remote = false, availability, showDiscovery = true, videoOwned = false, controllerRef, onVideoIntent, onVideoSelected, onVideoUnavailable }: {
+  onBack?: () => void; onVisibilityChange?: (visible: boolean) => void; remote?: boolean; availability?: YoutubeAvailability; showDiscovery?: boolean;
   videoOwned?: boolean; controllerRef?: Ref<YoutubePanelController>; onVideoIntent?: () => void;
   onVideoSelected?: (video: YoutubeSelection) => void; onVideoUnavailable?: () => void;
 } = {}) {
@@ -77,7 +77,14 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showD
   useEffect(() => subscribePodAudioIntent(() => {
     pending.current?.abort(); setActiveAllowed(false); setSelected(null); setPlayerMenu(false); setBusy(false);
   }), []);
-  const status = useYoutubeAvailability(true, 15_000, disableVideo);
+  const supplied = availability !== undefined;
+  const ownStatus = useYoutubeAvailability(!supplied,20_000,disableVideo);
+  const status = availability ?? ownStatus;
+  useEffect(()=>{
+    if(!supplied||status.checking||(status.visible&&status.available))return;
+    const task=window.setTimeout(disableVideo,0);
+    return()=>window.clearTimeout(task);
+  },[supplied,status.checking,status.visible,status.available,disableVideo]);
   useEffect(() => { onVisibilityChange?.(status.visible); }, [status.visible, onVisibilityChange]);
   const loadFeed = useCallback(async () => {
     feedPending.current?.abort();
@@ -224,7 +231,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showD
     void request(shortMode?"shorts":"search",search);
   };
   return <section className={"content-section youtube-panel"+(!showDiscovery?" youtube-panel-hidden":"")}>
-    {showDiscovery && (!status.visible ? <><p role="status">YouTube is disabled or unavailable.</p><button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
+    {showDiscovery && (!status.visible ? <><p role="status">{status.checking?"Connecting to YouTube…":status.connectionError?"Can’t connect to YouTube right now. Check the connection.":"YouTube is disabled or unavailable."}</p>{status.connectionError&&<button className="playlist-back" disabled={status.checking} onClick={()=>status.refresh?.()}>Retry</button>}<button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
       <div className="youtube-discovery-header">
         <div className="youtube-search-area" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggesting(false); }}>
           <form className="youtube-form youtube-search-form" onSubmit={event => { event.preventDefault(); submitSearch(query); }}>
@@ -242,7 +249,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, showD
         <button type="button" ref={linkTrigger} className="youtube-icon-button youtube-link-trigger" aria-label="Open video link" title="Open video link" onClick={() => setLinkOpen(true)}><Link2 size={22} aria-hidden="true" /></button>
       </div>
 
-      {!status.available && <p role="status">YouTube search and embedded playback are not configured. You can still open a video link on YouTube.</p>}
+      {!status.available && <p role="status">{status.checking?"Checking YouTube connection…":status.connectionError?"YouTube connection interrupted. Try again.":"YouTube search and embedded playback are not configured. You can still open a video link on YouTube."}{status.connectionError&&<button disabled={status.checking} onClick={()=>status.refresh?.()}>Retry</button>}</p>}
       {linkOpen && <dialog className="youtube-link-dialog" ref={dialogRef} aria-labelledby="youtube-link-title" onCancel={event => { event.preventDefault(); closeLink(); }}>
         <div className="youtube-dialog-heading"><h2 id="youtube-link-title">Open video link</h2><button type="button" className="youtube-icon-button" aria-label="Close link dialog" onClick={closeLink}><X size={21} /></button></div>
         <form className="youtube-form" onSubmit={event => { event.preventDefault(); if (parsedLink && status.available && !busy) { closeLink(); void request("lookup", parsedLink); } }}>

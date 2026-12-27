@@ -22,7 +22,7 @@ export function parseYoutubeVideo(value: string): string | null {
 }
 export const youtubeWatchUrl = (id: string) => youtubeVideoId.test(id) ? "https://www.youtube.com/watch?v=" + id : null;
 export type YoutubeResult = { id: string; title: string; channel: string; thumbnail?: string; publishedAt?: string };
-export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string };
+export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string; checking?: boolean; connectionError?: boolean; refresh?: () => void };
 
 
 // Only provider thumbnail metadata for this exact video, never arbitrary URLs.
