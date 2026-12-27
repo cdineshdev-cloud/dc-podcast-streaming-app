@@ -45,9 +45,9 @@ it("never exposes provider key, rejects cross-origin submissions and malformed q
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it("explicit search uses fixed metadata endpoint, bounds results, sends server-only key header and short cache", async () => {
-  fetchMock.mockResolvedValue(response({ items: [{ id: { videoId: id }, snippet: { title: "Synthetic தமிழ்", channelTitle: "Fixture channel" } }, { id: { videoId: "invalid" }, snippet: { title: "bad" } }] }));
+  fetchMock.mockResolvedValue(response({ items: [{ id: { videoId: id }, snippet: { title: "Synthetic தமிழ் &amp; practice", channelTitle: "Fixture channel" } }, { id: { videoId: "invalid" }, snippet: { title: "bad" } }] }));
   const first = await POST(request({ action: "search", query: "Synthetic study query" }));
-  expect(await first.json()).toEqual({ results: [{ id, title: "Synthetic தமிழ்", channel: "Fixture channel" }] });
+  expect(await first.json()).toEqual({ results: [{ id, title: "Synthetic தமிழ் & practice", channel: "Fixture channel" }] });
   const second = await POST(request({ action: "search", query: "Synthetic study query" }));
   expect(second.status).toBe(200); expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, options] = fetchMock.mock.calls[0];

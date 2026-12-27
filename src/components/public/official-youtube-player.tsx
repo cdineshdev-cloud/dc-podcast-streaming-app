@@ -119,6 +119,12 @@ export function OfficialYoutubePlayer(props:Props){
  <div className="youtube-player-options">
  {ready&&state.rates.length>0&&<label>Speed <select aria-label="YouTube playback speed" value={state.rate} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"speed",rate:Number(e.target.value)})}>{state.rates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label>}
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
- </div></div>{notice&&<p role="status">{notice}</p>}</>;
+ </div></div>
+ <div className="youtube-dock-transport" role="group" aria-label="Mini video controls">
+ <button aria-label="Previous video" title="Previous video" disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}><SkipBack size={19}/></button>
+ <button aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={21}/>:<Play size={21}/>}</button>
+ <button aria-label="Next video" title="Next video" disabled={!ready||!props.canNext} onClick={()=>send("next")}><SkipForward size={19}/></button>
+ <span>{format(state.elapsedSeconds)}</span>
+ </div>{notice&&<p role="status">{notice}</p>}</>;
 }
 

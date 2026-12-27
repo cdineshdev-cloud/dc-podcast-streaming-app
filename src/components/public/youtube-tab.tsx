@@ -3,7 +3,7 @@ import "./pod-listener.css";
 import "./youtube-tab.css";
 import Image from "next/image";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { ArrowLeft, Download, Headphones, Home, Library, Search, PlaySquare, Link2, X, ChevronDown, ExternalLink, MoreHorizontal } from "lucide-react";
+import { ArrowLeft, Download, Headphones, Home, Library, Search, PlaySquare, Link2, X, ChevronDown, ChevronUp, ExternalLink, MoreHorizontal } from "lucide-react";
 import { ThemePicker } from "./theme-picker";
 import { parseYoutubeVideo, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, youtubeResumePosition, type YoutubeResult, type YoutubeAvailability } from "@/lib/youtube-link";
 import { useYoutubeAvailability } from "./youtube-availability";
@@ -44,10 +44,10 @@ function readResults(data: unknown, limit=48): YoutubeResult[] {
 }
 export type YoutubeSelection = { id: string; title: string };
 export type YoutubePanelController = { open: (id: string) => void };
-export function YoutubePanel({ onBack, onVisibilityChange, remote = false, availability, showDiscovery = true, videoOwned = false, controllerRef, onVideoIntent, onVideoSelected, onVideoUnavailable }: {
+export function YoutubePanel({ onBack, onVisibilityChange, remote = false, availability, showDiscovery = true, videoOwned = false, controllerRef, onVideoIntent, onVideoSelected, onVideoUnavailable, onDockChange }: {
   onBack?: () => void; onVisibilityChange?: (visible: boolean) => void; remote?: boolean; availability?: YoutubeAvailability; showDiscovery?: boolean;
   videoOwned?: boolean; controllerRef?: Ref<YoutubePanelController>; onVideoIntent?: () => void;
-  onVideoSelected?: (video: YoutubeSelection) => void; onVideoUnavailable?: () => void;
+  onVideoSelected?: (video: YoutubeSelection) => void; onVideoUnavailable?: () => void; onDockChange?: (docked: boolean) => void;
 } = {}) {
   const [query, setQuery] = useState(""), [link, setLink] = useState(""), [results, setResults] = useState<YoutubeResult[]>([]), [selected, setSelected] = useState<{ id: string; title: string; approved: boolean; resumeSeconds: number; playWhenVisible?: boolean } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [visible, setVisible] = useState(true);
@@ -61,6 +61,8 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const [suggestionBusy, setSuggestionBusy] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const playerDialog = useRef<HTMLDialogElement>(null);
+  const dialogMode=useRef<"modal"|"dock"|null>(null);
+  const [minimized,setMinimized]=useState(false);
   const shortBody = useRef<HTMLDivElement>(null), shortCurrent = useRef<HTMLDivElement>(null);
   const shortTransition = useRef(false);
   const linkTrigger = useRef<HTMLButtonElement>(null);
@@ -75,9 +77,9 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     suggestionPending.current?.abort();
     setActiveAllowed(false);
   }, []);
-  const disableVideo = useCallback(() => { stopVideo(); setSelected(null); onVideoUnavailable?.(); }, [stopVideo,onVideoUnavailable]);
+  const disableVideo = useCallback(() => { stopVideo(); setSelected(null); setMinimized(false); onVideoUnavailable?.(); }, [stopVideo,onVideoUnavailable]);
   useEffect(() => subscribePodAudioIntent(() => {
-    pending.current?.abort(); setActiveAllowed(false); setSelected(null); setPlayerMenu(false); setBusy(false);
+    pending.current?.abort(); setActiveAllowed(false); setSelected(null); setMinimized(false); setPlayerMenu(false); setBusy(false);
   }), []);
   const supplied = availability !== undefined;
   const ownStatus = useYoutubeAvailability(!supplied,20_000,disableVideo);
@@ -153,15 +155,24 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   useEffect(() => {
     if (!selected || !status.visible || !playerDialog.current) return;
     const dialog = playerDialog.current;
-    if (!dialog.open) {
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
+    const target=minimized?"dock":"modal";
+    if(dialog.open&&dialogMode.current!==target){
+      if(typeof dialog.close==="function")dialog.close();
+      else dialog.removeAttribute("open");
     }
-  }, [selected, status.visible]);
+    if (!dialog.open) {
+      if(target==="dock"&&typeof dialog.show==="function")dialog.show();
+      else if(target==="modal"&&typeof dialog.showModal==="function")dialog.showModal();
+      else dialog.setAttribute("open","");
+    }
+    dialogMode.current=target;
+  }, [selected,status.visible,minimized]);
+  useEffect(()=>{onDockChange?.(!!(minimized&&selected?.approved&&status.visible));return()=>onDockChange?.(false);},[minimized,selected?.approved,status.visible,onDockChange]);
   const closePlayer = () => {
     if (playerDialog.current?.open && typeof playerDialog.current.close === "function") playerDialog.current.close();
-    setSelected(null); setPlayerMenu(false); setActiveAllowed(false); setInView(false); setLargeEnough(false);
+    dialogMode.current=null;setSelected(null);setMinimized(false); setPlayerMenu(false); setActiveAllowed(false); setInView(false); setLargeEnough(false);
   };
+  const minimizePlayer=()=>{ if(selected?.approved&&activeAllowed){setPlayerMenu(false);setMinimized(true);}else closePlayer(); };
   useEffect(() => {
     if (!frameBox.current || !selected?.approved) return;
     const box = frameBox.current;
@@ -177,16 +188,16 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     return () => { observer.disconnect(); intersection.disconnect(); };
 
   }, [selected, stopVideo]);
-  async function request(action: "search" | "shorts" | "lookup", value: string, playWhenVisible=false) {
-    if (action === "lookup" && selected?.id === value && activeAllowed && inView) return;
-    if (action === "lookup") { setSuggesting(false); onVideoIntent?.(); }
+  async function request(action: "search" | "shorts" | "lookup", value: string, playWhenVisible=false, keepDock=false) {
+    if (action === "lookup" && selected?.id === value && activeAllowed && inView) {setMinimized(false);return;}
+    if (action === "lookup") { if(!keepDock)setMinimized(false);setSuggesting(false); onVideoIntent?.(); }
     pending.current?.abort();
     const controller = new AbortController(); pending.current = controller;
     let timedOut = false;
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 12_000);
     if (action !== "lookup") { setVisibleLimit(12); setSearched(true); setShortMode(action==="shorts"); setResults([]); setSuggesting(false); }
     setBusy(true); setMessage(""); setActiveAllowed(false); setInView(false); setLargeEnough(false);
-    if (!(action === "lookup" && shortMode && selected)) setSelected(null);
+    if (!(action === "lookup" && (shortMode||keepDock) && selected)) setSelected(null);
     try {
       const data = await youtubeRequest(action !== "lookup" ? { action, query: value } : { action, id: value }, controller.signal);
       if (controller.signal.aborted || document.visibilityState !== "visible") return;
@@ -215,11 +226,11 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const allCards = searched ? results : feed;
   const cards=allCards.slice(0,visibleLimit);
   const selectedIndex = selected ? allCards.findIndex(item => item.id === selected.id) : -1;
-  const adjacent = (step: number) => { const item = allCards[selectedIndex + step]; if (selectedIndex >= 0 && item && !busy && status.available) void request("lookup", item.id); };
+  const adjacent = (step: number) => { const item = allCards[selectedIndex + step]; if (selectedIndex >= 0 && item && !busy && status.available) void request("lookup", item.id, minimized, minimized); };
   const previousShort = selectedIndex > 0 ? allCards[selectedIndex-1] : undefined;
   const nextShort = selectedIndex >= 0 ? allCards[selectedIndex+1] : undefined;
   useEffect(() => {
-    if(!shortMode||!selected?.id)return;
+    if(minimized||!shortMode||!selected?.id)return;
     shortTransition.current=true;
     const task=window.requestAnimationFrame(()=>{
       const body=shortBody.current,current=shortCurrent.current;
@@ -227,9 +238,9 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       shortTransition.current=false;
     });
     return()=>window.cancelAnimationFrame(task);
-  },[shortMode,selected?.id]);
+  },[shortMode,selected?.id,minimized]);
   const scrollShort=(event:React.UIEvent<HTMLDivElement>)=>{
-    if(!shortMode||busy||shortTransition.current||!shortCurrent.current)return;
+    if(minimized||!shortMode||busy||shortTransition.current||!shortCurrent.current)return;
     const body=event.currentTarget,delta=body.scrollTop-shortCurrent.current.offsetTop;
     if(Math.abs(delta)<body.clientHeight*.6)return;
     const step=delta>0?1:-1;
@@ -302,15 +313,17 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       </section>
       <footer className="youtube-privacy-footer"><a href="/youtube/privacy" target={remote?"_blank":undefined} rel={remote?"noopener":undefined}>Privacy &amp; terms</a></footer>
     </>)}
-    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label="YouTube Now Playing" data-short={shortMode} onCancel={event => { event.preventDefault(); closePlayer(); }}>
-        <header className="youtube-now-header"><button className="youtube-icon-button" aria-label="Close player" title="Back to videos" onClick={closePlayer}><ChevronDown size={24} /></button><strong>Now Playing</strong><button className="youtube-icon-button" aria-label="Video options" aria-expanded={playerMenu} onClick={() => setPlayerMenu(value => !value)}><MoreHorizontal size={24}/></button></header>
-        {playerMenu && <div className="youtube-player-menu"><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener"><ExternalLink size={18}/> Open on YouTube</a><small>Quality and captions: use the video&apos;s settings. Picture-in-picture is available only when the browser and YouTube expose it.</small></div>}
+    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label={minimized?"Visible YouTube mini player":"YouTube Now Playing"} data-short={shortMode&&!minimized} data-minimized={minimized} onCancel={event => { event.preventDefault(); closePlayer(); }}>
+        <header className="youtube-now-header">
+          {minimized?<><strong>{selected.title}</strong><button className="youtube-icon-button" aria-label="Open Now Playing" title="Expand video" onClick={()=>setMinimized(false)}><ChevronUp size={22}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={20}/></button></>:<><button className="youtube-icon-button" aria-label="Minimize player" title="Keep visible while browsing" onClick={minimizePlayer}><ChevronDown size={24}/></button><strong>Now Playing</strong><button className="youtube-icon-button" aria-label="Video options" aria-expanded={playerMenu} onClick={()=>setPlayerMenu(value=>!value)}><MoreHorizontal size={23}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={21}/></button></>}
+        </header>
+        {!minimized&&playerMenu && <div className="youtube-player-menu"><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener"><ExternalLink size={18}/> Open on YouTube</a><small>Quality and captions: use the video&apos;s settings. Picture-in-picture is available only when the browser and YouTube expose it.</small></div>}
         <div className="youtube-now-body" ref={shortBody} onScroll={scrollShort}>
-          {shortMode&&previousShort&&<button type="button" className="youtube-short-preview" aria-label={"Previous short "+previousShort.title} onClick={()=>adjacent(-1)}>{previousShort.thumbnail&&<Image src={previousShort.thumbnail} alt="" width={320} height={180} unoptimized />}<strong>{previousShort.title}</strong><small>Previous video</small></button>}
-          <div className={shortMode?"youtube-short-current":"youtube-video-current"} ref={shortCurrent}>
+          {!minimized&&shortMode&&previousShort&&<button type="button" className="youtube-short-preview" aria-label={"Previous short "+previousShort.title} onClick={()=>adjacent(-1)}>{previousShort.thumbnail&&<Image src={previousShort.thumbnail} alt="" width={320} height={180} unoptimized />}<strong>{previousShort.title}</strong><small>Previous video</small></button>}
+          <div className={shortMode&&!minimized?"youtube-short-current":"youtube-video-current"} ref={shortCurrent}>
           {selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <OfficialYoutubePlayer key={selected.id} id={selected.id} title={selected.title} resumeSeconds={selected.resumeSeconds} playWhenVisible={selected.playWhenVisible} remote={remote} canPrevious={selectedIndex > 0} canNext={selectedIndex >= 0 && selectedIndex < allCards.length - 1} onAdjacent={adjacent} /> : <div className="youtube-player-placeholder"><p>Video paused or player area unavailable.</p><button onClick={() => void request("lookup", selected.id)} disabled={busy}>Check and watch again</button></div>}</div>}
           {!selected.approved && <div className="youtube-unavailable"><h2>{selected.title}</h2><p>Embedded playback is unavailable for this video.</p><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener">Open on YouTube</a></div>}
-          {shortMode&&nextShort&&<small className="youtube-short-swipe">Swipe up for the next short</small>}
+          {!minimized&&shortMode&&nextShort&&<small className="youtube-short-swipe">Swipe up for the next short</small>}
           </div>
           {shortMode&&nextShort&&<button type="button" className="youtube-short-preview" aria-label={"Next short "+nextShort.title} onClick={()=>adjacent(1)}>{nextShort.thumbnail&&<Image src={nextShort.thumbnail} alt="" width={320} height={180} unoptimized />}<strong>{nextShort.title}</strong><small>Next video</small></button>}
         </div>

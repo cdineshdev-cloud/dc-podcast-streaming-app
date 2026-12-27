@@ -28,7 +28,8 @@ function consumeBudget(kind: "search" | "lookup" | "recommendations", now = Date
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
-const safeText = (value: unknown, max: number) => typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").slice(0, max) : "";
+const entities: Record<string,string> = {"&amp;":"&","&quot;":'"',"&apos;":"'","&#39;":"'","&lt;":"<","&gt;":">"};
+const safeText = (value: unknown, max: number) => typeof value === "string" ? value.replace(/&(?:amp|quot|apos|#39|lt|gt);/g, entity=>entities[entity]??entity).replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").slice(0, max) : "";
 function result(id: unknown, data: unknown): YoutubeResult | null {
   const info = object(data);
   if (typeof id !== "string" || !youtubeVideoId.test(id)) return null;
