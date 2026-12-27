@@ -298,4 +298,26 @@
  .youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next button{grid-template-columns:112px minmax(0,1fr);align-items:center;gap:7px;margin:0 0 5px;padding-inline:8px;}
  .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next-copy{padding:4px 0}
  .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next-copy strong{font-size:13px}
-}html[data-pod-pip="true"], html[data-pod-pip="true"] body { overflow: hidden !important; background: #000 !important; } html[data-pod-pip="true"] .app-shell > *:not(.main-content), html[data-pod-pip="true"] .main-content > *:not(.youtube-panel), html[data-pod-pip="true"] .youtube-panel > *:not(.youtube-now-playing), html[data-pod-pip="true"] .youtube-now-header, html[data-pod-pip="true"] .youtube-now-copy, html[data-pod-pip="true"] .youtube-progress, html[data-pod-pip="true"] .youtube-player-controls, html[data-pod-pip="true"] .youtube-dock-transport { display: none !important; } html[data-pod-pip="true"] .youtube-now-playing, html[data-pod-pip="true"] .youtube-now-body, html[data-pod-pip="true"] .youtube-official-frame { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; max-width: none !important; max-height: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; overflow: hidden !important; background: #000 !important; }
+}
+html[data-pod-pip="true"], html[data-pod-pip="true"] body { overflow: hidden !important; background: #000 !important; }
+html[data-pod-pip="true"] .app-shell > *:not(.main-content),
+html[data-pod-pip="true"] .main-content > *:not(.content-wrap),
+html[data-pod-pip="true"] .content-wrap > *:not(.youtube-panel),
+html[data-pod-pip="true"] .youtube-panel > *:not(.youtube-now-playing),
+html[data-pod-pip="true"] .youtube-frame-box > *:not(.youtube-official-frame),
+html[data-pod-pip="true"] .youtube-now-header,
+html[data-pod-pip="true"] .youtube-now-copy,
+html[data-pod-pip="true"] .youtube-progress,
+html[data-pod-pip="true"] .youtube-player-controls,
+html[data-pod-pip="true"] .youtube-dock-transport { display: none !important; }
+html[data-pod-pip="true"] .youtube-now-playing,
+html[data-pod-pip="true"] .youtube-now-body,
+html[data-pod-pip="true"] .youtube-video-current,
+html[data-pod-pip="true"] .youtube-short-current,
+html[data-pod-pip="true"] .youtube-frame-box,
+html[data-pod-pip="true"] .youtube-official-frame {
+  position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important;
+  max-width: none !important; max-height: none !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important; overflow: hidden !important; background: #000 !important;
+}
