@@ -59,14 +59,14 @@ export function StudyDesktopPodBridge() {
   useEffect(() => {
     if (!validFrame()) return;
     mounted.current = true;
-    const announce = () => {
+    const postTheme = () => { if (!mounted.current || !validFrame()) return; const rs = getComputedStyle(document.documentElement), bs = getComputedStyle(document.body); const bg = rs.getPropertyValue("--bg").trim() || bs.backgroundColor || rs.backgroundColor || ""; const chrome = rs.getPropertyValue("--surface").trim() || rs.getPropertyValue("--chrome").trim() || bs.backgroundColor || bg; const edge = rs.getPropertyValue("--border").trim() || rs.getPropertyValue("--edge").trim() || rs.color || ""; const ink = rs.getPropertyValue("--text").trim() || rs.getPropertyValue("--ink").trim() || bs.color || rs.color || ""; window.parent.postMessage({ type: "study-desktop-pod-theme", v: 1, bg, chrome, edge, ink }, STUDY_DESKTOP_ORIGIN); }; const announce = () => {
       ready.current = true;
-      window.parent.postMessage({ type: "study-desktop-pod-ready", v: 1 }, STUDY_DESKTOP_ORIGIN);
+      window.parent.postMessage({ type: "study-desktop-pod-ready", v: 1 }, STUDY_DESKTOP_ORIGIN); postTheme();
       report(true);
     };
     const receive = (event: MessageEvent) => {
       if (!mounted.current || !validFrame()) return;
-      const message = readStudyDesktopParentMessage(event, window.parent);
+      if (event.source === window.parent && event.origin === STUDY_DESKTOP_ORIGIN && event.data && typeof event.data === "object") { const data = event.data as { type?: unknown; v?: unknown; active?: unknown }; if (data.type === "study-desktop-pod-pip" && data.v === 1 && typeof data.active === "boolean") { document.documentElement.dataset.podPip = data.active ? "true" : ""; return; } } const message = readStudyDesktopParentMessage(event, window.parent);
       if (!message) return;
       if (message.type === "study-desktop-pod-hello") { announce(); return; }
       if (!ready.current) return;
@@ -106,9 +106,9 @@ export function StudyDesktopPodBridge() {
     };
     document.addEventListener("click", localActivation, true);
     document.addEventListener("keydown", localActivation, true);
-    window.addEventListener("message", receive);
+    const themeObserver = new MutationObserver(() => { if (ready.current) postTheme(); }); themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme", "style"] }); window.addEventListener("message", receive);
     // Readiness is a handshake, not an iframe load event.
-    return () => { mounted.current = false; ready.current = false; activated.current = false; clear(); window.removeEventListener("message", receive); document.removeEventListener("click", localActivation, true); document.removeEventListener("keydown", localActivation, true); };
+    return () => { mounted.current = false; ready.current = false; activated.current = false; clear(); themeObserver.disconnect(); delete document.documentElement.dataset.podPip; window.removeEventListener("message", receive); document.removeEventListener("click", localActivation, true); document.removeEventListener("keydown", localActivation, true); };
   }, [clear, report]);
 
   useEffect(() => { report(); }, [report, snapshot]);
