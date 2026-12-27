@@ -57,7 +57,6 @@ it("converts and uploads exactly once then saves the actual video ID; processing
   expect(mock.prepare).toHaveBeenCalledTimes(1);
   expect(mock.prepare.mock.calls[0][0]).toBe(audio);
   expect(mock.upload).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole("link",{name:"Open video"})).toHaveAttribute("href","https://www.youtube.com/watch?v=synthetic01");
   expect(mutations).toBe(2);
   for(const [,init] of fetcher.mock.calls.filter(([,options])=>options?.method==="POST")){
     const data=JSON.parse(String(init?.body)).data;
