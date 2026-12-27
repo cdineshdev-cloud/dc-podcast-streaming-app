@@ -35,7 +35,7 @@ export function OfficialYoutubePlayer(props:Props){
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
   const frame=document.createElement("iframe");frame.title=props.title;
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
-  frame.src=url.href;frame.referrerPolicy="strict-origin-when-cross-origin";frame.allow="autoplay; encrypted-media; fullscreen";frame.allowFullscreen=true;
+  frame.src=url.href;frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");frame.setAttribute("allow","autoplay; encrypted-media; fullscreen");frame.setAttribute("allowfullscreen","");
   host.append(frame);
   const visible=()=>!disposed&&frameVisible&&document.visibilityState==="visible"&&frame.isConnected&&frame.getBoundingClientRect().width>=200&&frame.getBoundingClientRect().height>=200;
   const report=()=>{
