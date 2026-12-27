@@ -599,3 +599,10 @@
     width:min(680px,100%,calc((100dvh - 48px)*1.77778));
   }
 }
+/* Keep the Dusk theme's established circular artwork inside the new media
+   stage. The full-width stage, title and controls remain the watch layout. */
+:root[data-theme="dusk"] .app-shell .pod-audio-now .pod-audio-stage .cover-hero {
+  width:auto;height:76%;max-width:76%;aspect-ratio:1;max-height:none;
+  border-radius:50%;box-shadow:0 0 0 8px #7788e326,0 0 0 17px #7788e318,0 0 0 24px #7788e30e;
+}
+:root[data-theme] .app-shell .pod-audio-now .pod-audio-stage .cover-hero > span {display:none}

@@ -46,9 +46,9 @@ export function NowPlaying() {
         <Headphones aria-hidden="true" />
       </header>
       <div className="now-playing-body">
-        <div className="pod-audio-stage" role="img" aria-label={player.current.title + " audio artwork"}><CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" decorative /><span className="pod-stage-label"><Headphones aria-hidden="true" size={14}/> Audio</span></div>
+        <div className="pod-audio-stage" role="img" aria-label={player.current.title + " audio artwork"}><CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" /><span className="pod-stage-label"><Headphones aria-hidden="true" size={14}/> Audio</span></div>
         <div className="pod-audio-details">
-        <div className="now-playing-copy"><h2>{player.current.title}</h2><div className="pod-watch-meta">{player.current.playlistTitle ? <span>{player.current.playlistTitle}</span> : null}<span>{formatTime(duration)} · Audio</span>{downloaded && player.canDownload(player.current) ? <span>Offline ready</span> : player.isOnlineOnly(player.current) ? <span>Online only</span> : null}</div></div>
+        <div className="now-playing-copy"><h2>{player.current.title}</h2><div className="pod-watch-meta">{player.current.playlistTitle ? <span>{player.current.playlistTitle}</span> : null}<span>{formatTime(duration)} · Audio</span>{downloaded && player.canDownload(player.current) ? <span>Offline ready</span> : null}</div></div>
         <div className="now-playing-tools" role="group" aria-label="Episode actions">
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
           <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
