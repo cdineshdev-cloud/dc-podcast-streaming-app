@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { youtubeVideoId, youtubeThumbnail, type YoutubeResult } from "./youtube-link";
 
 const quota = { search: { minute: 0, count: 0, day: "", daily: 0 }, lookup: { minute: 0, count: 0, day: "", daily: 0 }, recommendations: { minute: 0, count: 0, day: "", daily: 0 } };
-const cache = new Map<string, { expiry: number; results: YoutubeResult[] }>();
+const cache = new Map<string, { expiry: number; results: YoutubeResult[]; filtered?: Promise<YoutubeResult[]> }>();
 export class YoutubeRequestError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
@@ -53,26 +53,61 @@ async function dataRequest(path: "search" | "videos", params: Record<string, str
     throw new YoutubeRequestError(503, "YouTube metadata is unavailable. Open on YouTube instead.");
   }
 }
+// Search relevance is only a ranking hint: it is NOT evidence of spoken language.
+// videos.list supplies uploader-declared defaultAudioLanguage, whereas
+// defaultLanguage describes the title/description. Unknown audio fails closed.
+function supportedLanguage(value: unknown): boolean {
+  if (typeof value !== "string" || value !== value.trim() || value.length > 35) return false;
+  try { return ["en", "ta"].includes(new Intl.Locale(value).language); } catch { return false; }
+}
+function discoveryLanguage(snippet: unknown): boolean {
+  const info = object(snippet);
+  return supportedLanguage(info.defaultAudioLanguage) &&
+    (info.defaultLanguage === undefined || info.defaultLanguage === "" || supportedLanguage(info.defaultLanguage));
+}
+async function englishTamilDiscovery(candidates: YoutubeResult[], key: string): Promise<YoutubeResult[]> {
+  const unique = [...new Map(candidates.map(item => [item.id, item])).values()].slice(0, 50);
+  if (!unique.length) return [];
+  // One videos.list (max 50 IDs) for the entire candidate set, never one
+  // request per video. Every candidate must have an exact matching metadata row.
+  const metadata = await dataRequest("videos", {
+    part: "snippet", id: unique.map(item => item.id).join(","),
+    fields: "items(id,snippet/defaultAudioLanguage,snippet/defaultLanguage)",
+  }, key, 50);
+  const allowed = new Set(metadata.filter(item => discoveryLanguage(item.snippet)).map(item => item.id));
+  return unique.filter(item => allowed.has(item.id));
+}
 export async function searchYoutube(query: string, key: string, short=false): Promise<YoutubeResult[]> {
   const now = Date.now(), q = query.trim();
   if (q.length < 2 || q.length > 100) throw new YoutubeRequestError(400, "Enter 2–100 characters.");
-  // Short memory-only cache avoids duplicate paid/quota-consuming requests.
+  // Tamil query text only chooses a relevance hint, never guesses a video's
+  // spoken language. All surfaced search results require supported audio.
+  const relevanceLanguage = /[\u0B80-\u0BFF]|\btamil\b/i.test(q) ? "ta" : "en";
   for (const [name, entry] of cache) if (entry.expiry <= now) cache.delete(name);
   const cacheKey = createHash("sha256").update((short?"short:":"search:")+q).digest("hex");
-  const cached = cache.get(cacheKey);
-  if (cached) return cached.results;
-  consumeBudget("search", now);
-  const items = await dataRequest("search", {
-    part: "snippet", type: "video", q, maxResults: "36", safeSearch: "strict", ...(short?{videoDuration:"short"}:{}),
-    fields: "items(id/videoId,snippet/title,snippet/channelTitle,snippet/thumbnails/medium/url,snippet/publishedAt)",
-  }, key,36);
-  const results = items.map(item => result(object(item.id).videoId, item.snippet)).filter((x): x is YoutubeResult => x !== null);
-  if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-  const expiry = now + 30_000;
-  cache.set(cacheKey, { expiry, results });
-  const cleanup = setTimeout(() => { if (cache.get(cacheKey)?.expiry === expiry) cache.delete(cacheKey); }, 30_000);
-  cleanup.unref();
-  return results;
+  let entry = cache.get(cacheKey);
+  if (!entry) {
+    consumeBudget("search", now);
+    const items = await dataRequest("search", {
+      part: "snippet", type: "video", q, relevanceLanguage, maxResults: "36", safeSearch: "strict", ...(short?{videoDuration:"short"}:{}),
+      fields: "items(id/videoId,snippet/title,snippet/channelTitle,snippet/thumbnails/medium/url,snippet/publishedAt)",
+    }, key,36);
+    const results = items.map(item => result(object(item.id).videoId, item.snippet)).filter((x): x is YoutubeResult => x !== null);
+    if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+    const expiry = now + 30_000;
+    entry = { expiry, results };
+    cache.set(cacheKey, entry);
+    const cleanup = setTimeout(() => { if (cache.get(cacheKey)?.expiry === expiry) cache.delete(cacheKey); }, 30_000);
+    cleanup.unref();
+  }
+  // All search surfaces share the raw candidate cache and verification.
+  // Failed verification can be retried safely, without returning raw candidates.
+  const cached = entry;
+  cached.filtered ??= englishTamilDiscovery(cached.results, key).catch(error => {
+    cached.filtered = undefined;
+    throw error;
+  });
+  return cached.filtered;
 }
 export async function checkYoutubeVideo(id: string, key: string) {
   if (!youtubeVideoId.test(id)) throw new YoutubeRequestError(400, "Invalid video identifier.");
@@ -106,7 +141,7 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
     }));
     if(lists.every(list=>list.status==="rejected"))throw new YoutubeRequestError(503,"Recommendations unavailable. Try again later.");
     const results=lists.flatMap(list=>list.status==="fulfilled"?list.value:[]).map(item=>result(object(item.id).videoId,item.snippet)).filter((x):x is YoutubeResult=>x!==null&&!!x.publishedAt&&Date.parse(x.publishedAt)>=Date.parse(after));
-    return [...new Map(results.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(b.publishedAt!)-Date.parse(a.publishedAt!)).slice(0,48);
+    return (await englishTamilDiscovery(results,key)).sort((a,b)=>Date.parse(b.publishedAt!)-Date.parse(a.publishedAt!)).slice(0,48);
   })().then(results=>{featuredCache={expiry:Date.now()+(results.length?60*60_000:60_000),results};return results;}).finally(()=>{featuredInFlight=null;});
   return featuredInFlight;
 }

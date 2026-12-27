@@ -217,12 +217,18 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await expect(player.getByRole("button", {name:"Download", exact:true})).toHaveCount(0);
   await player.getByRole("button",{name:"Close player"}).click();
   await expect(page.locator("iframe")).toHaveCount(0);
-  await nav("Downloads").click();
   const videoMini=page.getByRole("region",{name:"Video player"});
-  await expect(videoMini).toBeVisible();
-  await videoMini.getByRole("button",{name:"Open Now Playing",exact:true}).click();
+  await expect(videoMini).toHaveCount(0);
+  await nav("YouTube").click();
+  await page.getByRole("button",{name:"Watch Video focus fixture (result 1)"}).click();
   await expect(player.locator("iframe")).toHaveAttribute("src", /[&?]start=10(?:&|$)/);
-  await player.getByRole("button",{name:"Close player"}).click();
+  await player.getByRole("button",{name:"Minimize player"}).click();
+  await expect(dock.locator("iframe")).toBeVisible();
+  await dock.getByRole("button",{name:"Close player"}).click();
+  await expect(dock).toHaveCount(0);
+  await expect(videoMini).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await nav("Downloads").click();
   await page.getByRole("button",{name:"Play "+title,exact:true}).click();
   await expect(videoMini).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -249,7 +255,7 @@ test("YouTube privacy information is on a dedicated reading page",async({page})=
 });
 
 
-test("browser Back dismisses video without leaving YouTube; Enter submits and Shorts has no duplicate player chrome",async({page,baseURL},info)=>{
+test("browser Back and dialog cancel keep the visible video playing; Enter submits and Shorts has no duplicate player chrome",async({page,baseURL},info)=>{
   const origin=new URL(baseURL!).origin;
   const searchQueries:string[]=[];
   await page.context().route("**/*",async route=>{
@@ -278,11 +284,25 @@ test("browser Back dismisses video without leaving YouTube; Enter submits and Sh
   await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe("video");
   expect(await player.evaluate(el=>el.matches(":modal"))).toBe(true);
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
-  await page.goBack();
+  // Android Back can dispatch a dialog cancel instead of a browser popstate.
+  // Escape exercises the actual native dialog cancel path in Chromium.
+  await player.locator("iframe").evaluate(el=>el.setAttribute("data-back-instance","same"));
+  await page.keyboard.press("Escape");
   const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
-  await expect(dock.locator("iframe")).toBeVisible();
+  await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
+  await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await expect(page).toHaveURL(origin+"/youtube");
+  await expect(page.getByRole("region",{name:"Video player"})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe(null);
+  await dock.getByRole("button",{name:"Open Now Playing"}).click();
+  await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe("video");
+  await page.goBack();
+  await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
+  await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
   await expect(page).toHaveURL(origin+"/youtube");
   await dock.getByRole("button",{name:"Close player",exact:true}).click();
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"Video player"})).toHaveCount(0);
   const search=page.getByRole("textbox",{name:"Search YouTube"});
   await search.fill("test query");await search.press("Enter");
   await expect(page.getByRole("heading",{name:"Results for “test query”"})).toBeVisible();
@@ -296,14 +316,16 @@ test("browser Back dismisses video without leaving YouTube; Enter submits and Sh
   await expect(page).toHaveURL(origin+"/youtube");
 });
 
-test("watch page has actual next items, copy link and orientation-respecting fullscreen", async ({page,baseURL}, info) => {
+test("watch page pins edge-to-edge playback, restores foreground, copies links and respects orientation", async ({page,baseURL}, info) => {
   const origin=new URL(baseURL!).origin;
+  const lookups:string[]=[];
   await page.context().route("**/*", async route=>{
     const url=new URL(route.request().url());
     if(url.origin===origin&&url.pathname==="/api/youtube"){
       if(route.request().method()==="GET")return route.fulfill({json:{visible:true,available:true}});
       const payload=route.request().postDataJSON();
-      return route.fulfill({json:payload.action==="lookup"?{id:payload.id,title:payload.id===syntheticId?"Watch fixture":"Next fixture",approved:true}:{results:[{id:syntheticId,title:"Watch fixture",channel:"Fixture"},{id:nextId,title:"Next fixture",channel:"Fixture"}]}});
+      if(payload.action==="lookup")lookups.push(payload.id);
+      return route.fulfill({json:payload.action==="lookup"?{id:payload.id,title:payload.id===syntheticId?"Watch fixture":"Next fixture",approved:true}:{results:[{id:syntheticId,title:"Watch fixture",channel:"Fixture"},{id:nextId,title:"Next fixture",channel:"Fixture"},{id:"synthetic03",title:"Third fixture",channel:"Fixture"},{id:"synthetic04",title:"Fourth fixture",channel:"Fixture"}]}});
     }
     if(url.origin==="https://www.youtube.com"&&url.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return 25}getDuration(){return 100}getPlaybackRate(){return 1}getAvailablePlaybackRates(){return [1]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(){}setPlaybackRate(){}destroy(){}}}`});
     if(url.origin==="https://www.youtube.com"&&url.pathname.startsWith("/embed/")) return route.fulfill({contentType:"text/html",body:"<p>Local synthetic frame</p>"});
@@ -317,6 +339,37 @@ test("watch page has actual next items, copy link and orientation-respecting ful
   const iframe=player.locator("iframe");
   await expect(iframe).toBeVisible();
   await expect(player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"})).toBeVisible();
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  const first=await iframe.boundingBox(), dialogBounds=await player.boundingBox();
+  expect(first!.width).toBeGreaterThanOrEqual(dialogBounds!.width-2);
+  const card=await player.locator(".youtube-up-next-thumb").first().boundingBox();
+  expect(card!.width).toBeGreaterThanOrEqual(dialogBounds!.width-2);
+  expect(card!.width/card!.height).toBeCloseTo(16/9,1);
+  await iframe.evaluate(el=>el.setAttribute("data-watch-pinned","original"));
+  await player.locator(".youtube-now-body").evaluate(el=>el.scrollTop=el.scrollHeight);
+  await expect.poll(async()=>Math.abs((await iframe.boundingBox())!.y-first!.y)).toBeLessThan(3);
+  await expect(iframe).toHaveAttribute("data-watch-pinned","original");
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await player.locator(".youtube-now-body").evaluate(el=>el.scrollTop=0);
+  await page.screenshot({path:info.outputPath("watch-reference.png"),animations:"disabled"});
+  // Simulate returning to the same tab after OS app switching. The iframe
+  // must be absent while hidden; foreground makes fresh approval and restores.
+  const prior=lookups.length;
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect(iframe).toHaveCount(0);
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect(iframe).toHaveAttribute("src", /[&?]start=25(?:&|$)/);
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  expect(lookups.length).toBe(prior+1);
+  // A deliberately paused video restores paused, rather than autoplay.
+  await player.getByRole("button",{name:"Pause",exact:true}).click();
+  await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect(iframe).toHaveCount(0);
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect(iframe).toHaveAttribute("src", /[&?]start=25(?:&|$)/);
+  await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
+  await player.getByRole("button",{name:"Play",exact:true}).click();
   await player.getByRole("button",{name:"Copy link",exact:true}).click();
   await expect(player.getByText("Link copied")).toBeVisible();
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("https://www.youtube.com/watch?v="+syntheticId);
@@ -344,6 +397,10 @@ test("watch page has actual next items, copy link and orientation-respecting ful
   await player.getByRole("button",{name:"Minimize player",exact:true}).click();
   const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
   await expect(dock.locator(".pod-playback-strip>span")).toHaveAttribute("style", /width: 25%/);
+  await expect(dock.locator(".youtube-now-header")).toBeHidden();
+  const dockBounds=await dock.boundingBox();expect(dockBounds!.width).toBeLessThanOrEqual(225);
+  expect(dockBounds!.height).toBeLessThanOrEqual(250);
+  await page.screenshot({path:info.outputPath("watch-mini-reference.png"),animations:"disabled"});
   await dock.getByRole("button",{name:"Open Now Playing",exact:true}).click();
   await player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"}).click();
   await expect(player.locator("iframe[title='Next fixture']")).toBeVisible();

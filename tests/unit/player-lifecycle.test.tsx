@@ -5,7 +5,7 @@ import type { Episode } from "@/types/podcast";
 
 const store = vi.hoisted(() => ({ getPlayableUrl:vi.fn(), getEpisodeStates:vi.fn(), getEpisodeState:vi.fn(), getDownloads:vi.fn(), getPreference:vi.fn(), saveProgress:vi.fn(), setReaction:vi.fn(), setPreference:vi.fn(), downloadEpisode:vi.fn() }));
 vi.mock("@/lib/listener-store", () => ({ ...store, removeDownload:vi.fn() }));
-import { claimYoutube, registerYoutubeStop, subscribePodAudioIntent } from "@/lib/media-focus";
+import { claimYoutube, releaseYoutube, registerYoutubeStop, subscribePodAudioIntent } from "@/lib/media-focus";
 import { PlayerProvider, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 
 const a = { id:"a", title:"Episode A", audioUrl:"https://pod.invalid/a.mp3", duration:400 } as Episode;
@@ -172,7 +172,7 @@ it("does not stop playback from a cancelled or superseded sleep timer", async ()
 
 it("registers only available media-session queue actions, including same-track queue changes", async () => {
   const actions = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
-  const session = { metadata: null as MediaMetadata | null, setActionHandler: vi.fn((action: MediaSessionAction, handler: MediaSessionActionHandler | null) => actions.set(action, handler)) };
+  const session = { metadata: null as MediaMetadata | null, playbackState:"none", setPositionState:vi.fn(), setActionHandler: vi.fn((action: MediaSessionAction, handler: MediaSessionActionHandler | null) => actions.set(action, handler)) };
   const previousSession = Object.getOwnPropertyDescriptor(navigator, "mediaSession");
   class TestMetadata { constructor(public readonly data: MediaMetadataInit) {} }
   vi.stubGlobal("MediaMetadata", TestMetadata);
@@ -199,6 +199,24 @@ it("registers only available media-session queue actions, including same-track q
     expect(audio.src).toBe(a.audioUrl);
     expect(actions.get("previoustrack")).toBeNull();
     expect(actions.get("nexttrack")).toBeTypeOf("function");
+    Object.defineProperty(audio,"duration",{configurable:true,value:400});
+    fireEvent.loadedMetadata(audio);
+    fireEvent.playing(audio);
+    audio.currentTime=10;
+    fireEvent.timeUpdate(audio);
+    expect(session.playbackState).toBe("playing");
+    expect(session.setPositionState).toHaveBeenLastCalledWith({duration:400,position:10,playbackRate:1});
+    // Visibility changes checkpoint active Pod audio, not pause it. A media
+    // notification remains able to pause or resume the real audio instance.
+    const beforePause=vi.mocked(audio.pause).mock.calls.length;
+    fireEvent(document,new Event("visibilitychange"));
+    expect(vi.mocked(audio.pause).mock.calls.length).toBe(beforePause);
+    act(()=>claimYoutube());
+    expect(session.metadata).toBeNull();
+    expect([...actions.values()].every(handler=>handler===null)).toBe(true);
+    expect(session.playbackState).toBe("none");
+    act(()=>releaseYoutube());
+    expect(session.metadata).not.toBeNull();
     cleanup();
     expect([...actions.values()].every(handler => handler === null)).toBe(true);
     expect(session.metadata).toBeNull();

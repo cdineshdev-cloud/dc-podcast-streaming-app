@@ -21,10 +21,11 @@ export function isStudyDesktopEmbedDocument(request: {
 
 export const STUDY_DESKTOP_PROTOCOL_VERSION = 1 as const;
 export type StudyDesktopPodAction = "play" | "pause" | "previous" | "next" | "seek" | "speed";
-type ParentMessage = { type: "study-desktop-pod-hello"; v: 1 } |
-  { type: "study-desktop-pod-command"; v: 1; action: Exclude<StudyDesktopPodAction, "seek" | "speed"> } |
-  { type: "study-desktop-pod-command"; v: 1; action: "seek"; seconds: number } |
-  { type: "study-desktop-pod-command"; v: 1; action: "speed"; rate: number };
+type ActionPayload = { action: Exclude<StudyDesktopPodAction, "seek" | "speed"> } |
+  { action: "seek"; seconds: number } | { action: "speed"; rate: number };
+type AudioCommand = { type: "study-desktop-pod-command"; v: 1 } & ActionPayload;
+type VideoCommand = { type: "study-desktop-pod-video-command"; v: 1; playbackEpoch: number } & ActionPayload;
+type ParentMessage = { type: "study-desktop-pod-hello"; v: 1 } | AudioCommand | VideoCommand;
 export type StudyDesktopPodState = {
   type: "study-desktop-pod-state"; v: 1;
   playing: boolean; loading: boolean; failed: boolean; hasTrack: boolean; title: string;
@@ -44,22 +45,26 @@ export function readStudyDesktopParentMessage(event: {
   if (shape(["type","v"]) && data.type === "study-desktop-pod-hello") {
     return { type: "study-desktop-pod-hello", v: 1 };
   }
-  if (data.type !== "study-desktop-pod-command") return null;
+  const video=data.type==="study-desktop-pod-video-command";
+  if (!video && data.type !== "study-desktop-pod-command") return null;
+  if(video && (typeof data.playbackEpoch!=="number"||!Number.isInteger(data.playbackEpoch)||data.playbackEpoch<1||data.playbackEpoch>4294967295))return null;
+  const command=video?{type:"study-desktop-pod-video-command" as const,v:1 as const,playbackEpoch:data.playbackEpoch as number}:{type:"study-desktop-pod-command" as const,v:1 as const};
+  const base=video?["type","v","playbackEpoch","action"]:["type","v","action"];
   const action = data.action;
   if (action === "speed") {
-    if (!shape(["type","v","action","rate"]) || typeof data.rate !== "number" || !Number.isFinite(data.rate) || data.rate < 0.25 || data.rate > 4) return null;
-    return {type:"study-desktop-pod-command",v:1,action,rate:data.rate};
+    if (!shape([...base,"rate"]) || typeof data.rate !== "number" || !Number.isFinite(data.rate) || data.rate < 0.25 || data.rate > 4) return null;
+    return {...command,action,rate:data.rate};
   }
   if (action === "seek") {
-    if (!shape(["type","v","action","seconds"]) || typeof data.seconds !== "number" ||
+    if (!shape([...base,"seconds"]) || typeof data.seconds !== "number" ||
         !Number.isFinite(data.seconds) || data.seconds < 0 || data.seconds > STUDY_DESKTOP_MAX_SECONDS) return null;
-    return { type: "study-desktop-pod-command", v: 1, action, seconds: data.seconds };
+    return { ...command, action, seconds: data.seconds };
   }
-  if (!shape(["type","v","action"]) || (action !== "play" && action !== "pause" && action !== "previous" && action !== "next")) return null;
-  return { type: "study-desktop-pod-command", v: 1, action };
+  if (!shape(base) || (action !== "play" && action !== "pause" && action !== "previous" && action !== "next")) return null;
+  return { ...command, action };
 }
 
-export type StudyDesktopVideoState = Omit<StudyDesktopPodState,"type"> & { type:"study-desktop-pod-video-state"; rate:number; rates:number[] };
+export type StudyDesktopVideoState = Omit<StudyDesktopPodState,"type"> & { type:"study-desktop-pod-video-state"; rate:number; rates:number[]; playbackEpoch:number };
 export type StudyDesktopPlayerCommand = Exclude<ParentMessage,{type:"study-desktop-pod-hello"}>;
 
 const boundedSeconds = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n > 0
@@ -85,3 +90,4 @@ export function makeStudyDesktopPodState(input: {
     durationSeconds,
   };
 }
+

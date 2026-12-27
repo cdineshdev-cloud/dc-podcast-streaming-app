@@ -78,10 +78,12 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   await expect(dialog).toBeVisible();
   // Watch-page redesign intentionally puts the media above the title and
   // controls on both desktop and mobile, with the same aspect ratio.
-  const stage = (await dialog.locator(".pod-audio-stage").boundingBox())!;
-  const art = (await dialog.locator(".cover-hero").boundingBox())!;
-  const controls = (await dialog.locator(".full-controls").boundingBox())!;
-  const titleBox = (await dialog.locator(".now-playing-copy").boundingBox())!;
+  // Sample one visual frame atomically; independent async boundingBox calls
+  // during the entrance animation compare different transforms.
+  const {stage,art,controls,titleBox}=await dialog.evaluate(el=>{
+    const rect=(selector:string)=>{const r=el.querySelector(selector)!.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+    return {stage:rect(".pod-audio-stage"),art:rect(".cover-hero"),controls:rect(".full-controls"),titleBox:rect(".now-playing-copy")};
+  });
   expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
   expect(stage.y + stage.height).toBeLessThanOrEqual(titleBox.y);
   expect(titleBox.y + titleBox.height).toBeLessThan(controls.y);

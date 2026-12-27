@@ -51,6 +51,16 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await expect(miniNext).toBeEnabled();
   if (!touch) await expect(mini.getByRole("button", { name: "Previous episode", exact: true })).toBeDisabled();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentSrc.startsWith("blob:") && audio.duration >= 40 && !audio.paused)).toBe(true);
+  // The Media Session API exposes real audio metadata and state. A hidden
+  // document event must not tear down or pause the actual HTMLAudio.
+  await expect.poll(()=>page.evaluate(()=>navigator.mediaSession.metadata?.title)).toBe(firstTitle);
+  await expect.poll(()=>page.evaluate(()=>navigator.mediaSession.playbackState)).toBe("playing");
+  const audibleBefore=await page.locator("audio").evaluate((audio:HTMLAudioElement)=>({src:audio.currentSrc,time:audio.currentTime}));
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect.poll(()=>page.locator("audio").evaluate((audio:HTMLAudioElement)=>audio.currentTime)).toBeGreaterThan(audibleBefore.time);
+  expect(await page.locator("audio").evaluate((audio:HTMLAudioElement)=>({src:audio.currentSrc,paused:audio.paused}))).toEqual({src:audibleBefore.src,paused:false});
+  await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"));});
+  await expect.poll(()=>page.evaluate(()=>navigator.mediaSession.playbackState)).toBe("playing");
   await mini.getByRole("button", { name: "Pause", exact: true }).click();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.paused)).toBe(true);
   const miniSeek = mini.getByRole("slider", { name: "Playback position" });
@@ -65,6 +75,23 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await expect(full.getByRole("region", { name: "Up next" }).getByRole("button", { name: "Play next " + lastTitle })).toBeVisible();
   const stage = await full.locator(".pod-audio-stage").boundingBox();
   expect(stage!.width / stage!.height).toBeCloseTo(16/9, 1);
+  const titleBox = (await full.locator(".now-playing-copy").boundingBox())!;
+  const actions = (await full.getByRole("group", { name: "Episode actions" }).boundingBox())!;
+  const thumbnail = (await full.locator(".pod-next-thumbnail").first().boundingBox())!;
+  const body = (await full.locator(".now-playing-body").boundingBox())!;
+  expect(Math.abs(stage!.x - body.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(stage!.width - body.width)).toBeLessThanOrEqual(1);
+  expect(titleBox.y - stage!.y - stage!.height).toBeLessThanOrEqual(16);
+  expect(actions.y - titleBox.y - titleBox.height).toBeLessThanOrEqual(12);
+  expect(thumbnail.width).toBeGreaterThanOrEqual(98);
+  expect(thumbnail.width / thumbnail.height).toBeCloseTo(16/9, 1);
+  expect(await full.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(full.locator("video, iframe")).toHaveCount(0);
+  const imageFrame = await full.locator(".pod-audio-stage .cover-hero").boundingBox();
+  expect(imageFrame!.width).toBeCloseTo(stage!.width,0);
+  await page.screenshot({path:testInfo.outputPath("audio-watch.png"),animations:"disabled"});
+  await full.getByRole("region", { name: "Up next" }).scrollIntoViewIfNeeded();
+  await page.screenshot({path:testInfo.outputPath("audio-watch-queue.png"),animations:"disabled"});
   const prev = full.getByRole("button", { name: "Previous episode", exact: true });
   const next = full.getByRole("button", { name: "Next episode", exact: true });
   await expect(full.getByRole("slider", { name: "Playback position" })).toHaveAttribute("aria-valuetext", "1 second elapsed, 39 seconds remaining");

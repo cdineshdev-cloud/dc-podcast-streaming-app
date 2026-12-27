@@ -122,12 +122,6 @@
 .youtube-player-menu small{font-size:12px;line-height:1.4;color:var(--muted);flex:1 1 220px}
 .youtube-now-body .youtube-official-frame{margin:auto;max-width:640px}
 .youtube-now-body .youtube-now-copy{padding-top:18px}
-.youtube-mini{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
-.youtube-mini .now-playing-summary{flex:1;min-width:0}
-.youtube-mini-art{width:44px;height:44px;display:grid!important;place-items:center;flex:0 0 44px!important;border-radius:12px;background:var(--surface-2)}
-.youtube-mini-art svg{width:23px;height:23px;color:var(--pod-accent-text,var(--text))}
-.youtube-mini :is(.youtube-mini-open,.youtube-mini-dismiss){border:0;background:transparent;color:var(--text);flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-size:24px}
-.youtube-mini .youtube-mini-open svg{width:22px;height:22px}
 .youtube-suggestions button>span{min-width:0;text-align:left;display:block;line-height:1.35;overflow-wrap:anywhere}
 .youtube-suggestions button>svg{flex:none}
 .youtube-suggestions button small{display:block;font-size:12px;color:var(--muted);padding-top:2px}
@@ -235,3 +229,70 @@
 .youtube-up-next h3{margin-top:12px}
 .youtube-panel .youtube-up-next button{min-height:56px;border-bottom:1px solid var(--yt-hairline)}
 .youtube-official-frame iframe:fullscreen{width:100vw;height:100dvh;max-height:none;aspect-ratio:auto;background:#000;object-fit:contain}
+
+/* Watch screen: edge-to-edge media first, compact metadata and control rows,
+   real next-video cards below. Sticky media remains visible as users browse;
+   no application overlay is placed over the provider's iframe controls. */
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-header{
+  padding:0 8px;padding-top:env(safe-area-inset-top,0px);gap:2px;min-height:44px;
+  background:var(--bg);border-bottom:0;
+}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-header>strong{font-size:13px;font-weight:650;color:var(--muted)}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-body{padding:0 0 calc(24px + env(safe-area-inset-bottom,0px));}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-frame-box{display:flex;flex-direction:column;align-items:stretch;gap:0}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-official-frame{
+ position:sticky;top:0;z-index:2;flex:none;max-width:none;width:100%;margin:0;border-radius:0;box-shadow:none;
+ height:auto;aspect-ratio:16/9;min-height:200px;max-height:400px;
+}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-official-frame iframe{width:100%;height:100%;border:0;}
+.youtube-now-playing[data-short="false"][data-minimized="false"] :is(.youtube-now-copy,.youtube-progress,.youtube-player-controls,.youtube-unavailable){margin-inline:0;padding-inline:12px;min-width:0;}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-copy{padding-top:10px;padding-bottom:4px;gap:4px}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-copy h2{margin:0;font-size:clamp(17px,4.5vw,23px);line-height:1.27;font-weight:700;letter-spacing:-.02em}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-now-copy>span{font-size:12px;line-height:1.3}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-progress{padding-block:2px;gap:0}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-progress input{min-height:24px}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-player-controls{margin-block:2px 6px;gap:3px}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-transport{grid-template-columns:repeat(5,minmax(44px,1fr));max-width:380px;gap:2px;justify-items:center}
+.youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-transport button{width:44px;height:44px;min-height:44px}
+.youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-transport .youtube-primary-play{width:44px;height:44px}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-transport svg{width:20px;height:20px}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-player-options{gap:4px;justify-content:flex-start}
+.youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-player-options :is(label,button,.pod-copy-link>button){background:transparent;box-shadow:none;border:0;min-height:44px;padding:5px 8px;gap:5px;font-size:12px;}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next{margin:10px 0 0;max-width:none;padding:0;}
+.youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next h3{padding:0 12px;margin:5px 0 8px;font-size:17px;}
+.youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next button{
+ display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;gap:0;padding:0;border-radius:0;border:0;width:100%;margin:0 0 14px;
+ background:transparent;text-align:left;
+}
+.youtube-up-next-thumb{width:100%;aspect-ratio:16/9;display:grid;place-items:center;background:var(--surface-2);overflow:hidden}
+.youtube-up-next-thumb img{width:100%;height:100%;object-fit:cover;border-radius:0;}
+.youtube-up-next-copy{display:grid;gap:4px;padding:9px 12px 5px;color:var(--text);}
+.youtube-up-next-copy strong{font-size:15px;font-weight:680;line-height:1.35;overflow-wrap:anywhere;}
+.youtube-up-next-copy small{font-size:12px;color:var(--muted);}
+.youtube-up-next>p{padding-inline:12px}
+@media(orientation:landscape) and (max-height:500px){
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-official-frame{max-height:240px;min-height:200px;max-width:min(100%,430px);align-self:center;}
+}
+/* Compact floating dock: only real video and one unobtrusive transport strip.
+   Keep the official player's required 200 x 200 visible minimum, never overlay
+   or obscure its own controls. The fallback header is retained while loading. */
+.youtube-panel .youtube-now-playing[data-minimized="true"]{width:min(224px,calc(100% - 20px));border-radius:12px;}
+.youtube-now-playing[data-minimized="true"][data-frame="true"][open]{grid-template-rows:minmax(0,1fr);}
+.youtube-now-playing[data-minimized="true"][data-frame="true"] .youtube-now-header{display:none}
+.youtube-now-playing[data-minimized="true"] .youtube-now-header strong{font-size:12px}
+.youtube-now-playing[data-minimized="true"] .youtube-official-frame,
+.youtube-now-playing[data-minimized="true"] .youtube-frame-box{min-height:200px}
+.youtube-now-playing[data-minimized="true"] .youtube-official-frame{height:200px}
+.youtube-now-playing[data-minimized="true"] .youtube-official-frame iframe{min-height:200px}
+.youtube-now-playing[data-minimized="true"] .youtube-dock-transport{padding:0 3px 3px;gap:2px;justify-content:space-between}
+@media(max-width:720px){.youtube-panel .youtube-now-playing[data-minimized="true"]{width:min(224px,calc(100% - 20px));}}
+/* Landscape has little vertical scroll room. Keep video pinned beside its
+   scrollable details and queue rather than covering their tap targets. */
+@media(orientation:landscape) and (max-height:500px) and (min-width:540px){
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-frame-box{display:grid;grid-template-columns:minmax(200px,44%) minmax(0,1fr);align-items:start;}
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-official-frame{grid-column:1;grid-row:1/span 9;align-self:start;max-width:none;}
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-frame-box > :not(.youtube-official-frame){grid-column:2;min-width:0;}
+ .youtube-panel .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next button{grid-template-columns:112px minmax(0,1fr);align-items:center;gap:7px;margin:0 0 5px;padding-inline:8px;}
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next-copy{padding:4px 0}
+ .youtube-now-playing[data-short="false"][data-minimized="false"] .youtube-up-next-copy strong{font-size:13px}
+}

@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { makeStudyDesktopPodState, readStudyDesktopParentMessage, STUDY_DESKTOP_EMBED_PATH, STUDY_DESKTOP_ORIGIN } from "@/lib/study-desktop-embed";
 
-import { getVideoRemote, isVideoPanelActive, subscribeVideoRemote } from "@/lib/youtube-remote";
+import { dispatchVideoRemote, getVideoRemote, isVideoPanelActive, subscribeVideoRemote } from "@/lib/youtube-remote";
 const validFrame = () => window.parent !== window && window.location.pathname === STUDY_DESKTOP_EMBED_PATH && window.location.search === "";
 
 /** Mounted only alongside the dedicated embedded public listener. Uses the
  * existing player state/commands, with one bounded, fixed-message protocol.
- * Never selects tracks or forwards any URLs, IDs, tokens, or records. */
+ * Never forwards media URLs, catalog IDs, credentials, or records. */
 export function StudyDesktopPodBridge() {
   const player = usePlayer();
   const {current, queue, playing, loading, playbackError} = player;
@@ -37,7 +37,7 @@ export function StudyDesktopPodBridge() {
     if (!mounted.current || !ready.current || !validFrame()) return;
     const s = currentSnapshot();
     const payload = JSON.stringify(s);
-    const semantic = JSON.stringify([s.playing, s.loading, s.failed, s.hasTrack, s.title, s.canPrevious, s.canNext, s.canSeek, s.durationSeconds]);
+    const semantic = JSON.stringify([s.playing, s.loading, s.failed, s.hasTrack, s.title, s.canPrevious, s.canNext, s.canSeek, s.durationSeconds,s.type,s.type==="study-desktop-pod-video-state"?s.playbackEpoch:0]);
     if (!force && payload === last.current.payload) { clear(); return; }
     const now = performance.now();
     const flush = () => {
@@ -48,7 +48,7 @@ export function StudyDesktopPodBridge() {
       window.parent.postMessage(next, STUDY_DESKTOP_ORIGIN);
       last.current = {
         payload: JSON.stringify(next),
-        semantic: JSON.stringify([next.playing, next.loading, next.failed, next.hasTrack, next.title, next.canPrevious, next.canNext, next.canSeek, next.durationSeconds]),
+        semantic: JSON.stringify([next.playing, next.loading, next.failed, next.hasTrack, next.title, next.canPrevious, next.canNext, next.canSeek, next.durationSeconds,next.type,next.type==="study-desktop-pod-video-state"?next.playbackEpoch:0]),
         at: performance.now(),
       };
     };
@@ -72,8 +72,13 @@ export function StudyDesktopPodBridge() {
       if (!ready.current) return;
       // The existing provider owns actual play/pause semantics, including
       // async track loading/cancellation and browser playback errors.
-      if(isVideoPanelActive()) {const video=getVideoRemote();if(video&&(activated.current||message.action==="pause"||message.action==="seek"))video.command(message);report(true);return;}
-      if(message.action==="speed")return;
+      if(message.type==="study-desktop-pod-video-command") {
+        dispatchVideoRemote(message,activated.current);
+        report(true);return;
+      }
+      // The legacy command protocol is audio-only. A stale audio command
+      // must never start or manipulate a currently selected video.
+      if(isVideoPanelActive()||message.action==="speed")return;
       const active = latest.current.player;
       if (!active.current) return;
       // Host messages cannot manufacture trusted in-frame user activation.
@@ -110,3 +115,4 @@ export function StudyDesktopPodBridge() {
   useEffect(()=>subscribeVideoRemote(()=>report()),[report]);
   return null;
 }
+

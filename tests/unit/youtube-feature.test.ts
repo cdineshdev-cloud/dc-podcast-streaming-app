@@ -45,11 +45,12 @@ it("never exposes provider key, rejects cross-origin submissions and malformed q
   expect(fetchMock).not.toHaveBeenCalled();
 });
 it("explicit search uses fixed metadata endpoint, bounds results, sends server-only key header and short cache", async () => {
-  fetchMock.mockResolvedValue(response({ items: [{ id: { videoId: id }, snippet: { title: "Synthetic தமிழ் &amp; practice", channelTitle: "Fixture channel" } }, { id: { videoId: "invalid" }, snippet: { title: "bad" } }] }));
+  fetchMock.mockResolvedValueOnce(response({ items: [{ id: { videoId: id }, snippet: { title: "Synthetic தமிழ் &amp; practice", channelTitle: "Fixture channel" } }, { id: { videoId: "synthetic02" }, snippet: { title: "English title, Hindi audio", channelTitle: "Fixture" } }, { id: { videoId: "invalid" }, snippet: { title: "bad" } }] }));
+  fetchMock.mockResolvedValueOnce(response({items:[{id,snippet:{defaultAudioLanguage:"ta"}},{id:"synthetic02",snippet:{defaultAudioLanguage:"hi",defaultLanguage:"en"}}]}));
   const first = await POST(request({ action: "search", query: "Synthetic study query" }));
   expect(await first.json()).toEqual({ results: [{ id, title: "Synthetic தமிழ் & practice", channel: "Fixture channel" }] });
   const second = await POST(request({ action: "search", query: "Synthetic study query" }));
-  expect(second.status).toBe(200); expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(second.status).toBe(200); expect(fetchMock).toHaveBeenCalledTimes(2);
   const [url, options] = fetchMock.mock.calls[0];
   expect(String(url)).toContain("https://www.googleapis.com/youtube/v3/search?");
   expect(url.searchParams.get("maxResults")).toBe("36"); expect(url.searchParams.get("type")).toBe("video");
@@ -87,6 +88,10 @@ it("recommends current India-relevant interviews across dynamic creators, with n
   const dates=[new Date(Date.now()-3600_000).toISOString(),new Date(Date.now()-2*3600_000).toISOString()];
   const ids=["synthetic01","synthetic02"];
   fetchMock.mockImplementation(async (url:URL)=>{
+    if(url.pathname==="/youtube/v3/videos"){
+      expect(url.searchParams.get("id")!.split(",").sort()).toEqual(ids);
+      return response({items:[{id:ids[0],snippet:{defaultAudioLanguage:"en-IN"}},{id:ids[1],snippet:{defaultAudioLanguage:"ta"}}]});
+    }
     expect(url.pathname).toBe("/youtube/v3/search");
     expect(url.searchParams.get("regionCode")).toBe("IN");
     expect(url.searchParams.get("videoDuration")).toBe("long");
@@ -99,9 +104,9 @@ it("recommends current India-relevant interviews across dynamic creators, with n
   const data=await first.json();
   expect(first.status).toBe(200);
   expect(data.results.map((item:{id:string})=>item.id)).toEqual(ids);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
   expect((await POST(request({action:"recommendations",query:"featured"}))).status).toBe(200);
-  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
   expect((await POST(request({action:"recommendations",query:"arbitrary"}))).status).toBe(400);
 });
 it("short videos use official duration filter, not a separate scrape",async()=>{

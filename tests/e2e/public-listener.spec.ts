@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test("home shows the playlist grid without demo content or a listener login", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Playlists", exact: true })).toBeVisible();
-  await expect(page.getByText("Download pannitu kealunga bandwidth poirum 🥺", { exact: true })).toBeVisible();
+  await expect(page.getByText(/bandwidth poirum/i)).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Ideas that stay with you." })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /sign in/i })).toHaveCount(0);
 });

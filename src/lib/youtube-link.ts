@@ -44,7 +44,6 @@ export const PODCAST_TOPICS = [
   { label: "Personal finance", query: "Indian personal finance podcast money habits" },
   { label: "Career", query: "Indian career growth podcast skills" },
   { label: "Tamil podcasts", query: "Tamil personal development podcast" },
-  { label: "Hindi podcasts", query: "Hindi personal development podcast India" },
   { label: "English podcasts", query: "English personal development podcasts India" },
   { label: "Technology", query: "Indian technology podcast learning" },
 ];
@@ -69,6 +68,7 @@ export function rememberYoutubePosition(id: string, seconds: number) {
     sessionStorage.setItem(positionKey, JSON.stringify(Object.fromEntries([...entries.slice(-29), [id, seconds]])));
   } catch { /* in-memory fallback */ }
 }
+
 
 
 

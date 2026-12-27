@@ -12,7 +12,7 @@ import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { useYoutubeAvailability } from "./youtube-availability";
 import { YoutubePanel, type YoutubePanelController, type YoutubeSelection } from "./youtube-tab";
-import { claimYoutube, subscribePodAudioIntent } from "@/lib/media-focus";
+import { claimYoutube, releaseYoutube, subscribePodAudioIntent } from "@/lib/media-focus";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -74,7 +74,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const [catalogVideo, setCatalogVideo] = useState<string | null>(null);
   const [videoDocked,setVideoDocked]=useState(false);
   const videoController = useRef<YoutubePanelController>(null);
-  const clearVideo = useCallback(() => {setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
+  const clearVideo = useCallback(() => {releaseYoutube();setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
   const youtube = useYoutubeAvailability(true, 20_000, clearVideo);
   useEffect(() => {
     if (catalogVideo && youtube.available) {
@@ -305,7 +305,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
-        <p className="home-playlists-tip">{embedded ? "Download episodes to listen offline in Pod." : "Download pannitu kealunga bandwidth poirum 🥺"}</p>
+        {embedded && <p className="home-playlists-tip">Download episodes to listen offline in Pod.</p>}
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
@@ -413,7 +413,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
       <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><a href="/youtube/privacy">Privacy &amp; terms</a><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
       <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker listener /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo || catalogVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={handleVideoSelected} onVideoUnavailable={clearVideo} onDockChange={setVideoDocked} onPresentationChange={onVideoPresentation} onBack={() => setView({type:"home"})} />}</div></main>
       <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
-      {activeVideo ? (!videoDocked&&<section className="mini-player youtube-mini" aria-label="Video player"><button className="now-playing-summary" aria-label="Open Now Playing" aria-haspopup="dialog" onClick={() => videoController.current?.open(activeVideo.id)}><span className="youtube-mini-art"><PlaySquare /></span><span><strong>{activeVideo.title}</strong><small>YouTube · Open video</small></span></button><button className="youtube-mini-open" aria-label="Open video player" onClick={() => videoController.current?.open(activeVideo.id)}><PlaySquare /></button><button className="youtube-mini-dismiss" aria-label="Dismiss video" onClick={clearVideo}>×</button></section>) : <><MiniPlayer /><NowPlaying /></>}
+      {!activeVideo && <><MiniPlayer /><NowPlaying /></>}
     </div>
   );
 }
