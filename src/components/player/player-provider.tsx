@@ -133,6 +133,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   }, []);
 
   const loadEpisode = useCallback(async (episode: Episode) => {
+    if (episode.youtubeVideoId || !episode.audioUrl) return;
     const audio = audioRef.current;
     if (!audio) return;
     claimPodAudio();
@@ -210,9 +211,11 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   const togglePlay = useCallback(() => setPlayback(!wantsPlay.current), [setPlayback]);
 
   const playEpisode = useCallback(async (episode: Episode, nextQueue?: Episode[]) => {
+    if (episode.youtubeVideoId || !episode.audioUrl) return;
     if (nextQueue) {
-      queueRef.current = nextQueue;
-      setQueue(nextQueue);
+      const audioQueue = nextQueue.filter(item => !item.youtubeVideoId && item.audioUrl);
+      queueRef.current = audioQueue;
+      setQueue(audioQueue);
     }
     if (selected.current?.id === episode.id && selected.current.audioUrl === episode.audioUrl) {
       await togglePlay();
@@ -269,6 +272,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   }, [states]);
 
   const download = useCallback((episode: Episode): Promise<boolean> => {
+    if (episode.youtubeVideoId || !episode.audioUrl) return Promise.resolve(false);
     const pending = pendingDownloads.current.get(episode.id);
     if (pending) return pending.url === episode.audioUrl ? pending.promise : Promise.resolve(false);
     const controller = new AbortController();
@@ -504,6 +508,7 @@ export function usePlayer() {
 
 export const usePlayerProgress = () => useContext(PlayerProgress);
 export { SPEEDS };
+
 
 
 

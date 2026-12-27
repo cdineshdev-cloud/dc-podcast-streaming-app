@@ -159,6 +159,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     }
   }, [selected, status.visible]);
   const closePlayer = () => {
+    if (!selected?.approved) onVideoUnavailable?.();
     if (playerDialog.current?.open && typeof playerDialog.current.close === "function") playerDialog.current.close();
     setSelected(null); setPlayerMenu(false); setActiveAllowed(false); setInView(false); setLargeEnough(false);
   };
@@ -209,7 +210,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       if (pending.current === controller) { pending.current = null; setBusy(false); }
     }
   }
-  useImperativeHandle(controllerRef, () => ({ open(id) { if(status.available && !busy) void request("lookup", id); } }));
+  useImperativeHandle(controllerRef, () => ({ open(id) { if(status.available) void request("lookup", id); } }));
   const parsedLink = parseYoutubeVideo(link);
   const frame = Boolean(status.visible && status.available && visible && activeAllowed && selected?.approved && largeEnough && inView);
   const cards = searched ? results : feed;
@@ -324,6 +325,7 @@ export function YoutubeTab() {
     </main><YoutubeNavigation mobile visible={visible} />
   </div>;
 }
+
 
 
 

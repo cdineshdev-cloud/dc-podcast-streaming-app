@@ -12,10 +12,15 @@ import { uploadCloudinaryForm } from "@/lib/admin-upload-watchdog";
 import { requestUploadJson, uploadB2Relay } from "@/lib/admin-upload-request";
 import { AdminContentError, mutateAdminContent, readAdminCatalog } from "@/lib/admin-content-request";
 import { sortPlaylistItems } from "@/lib/playlist-order";
+import { authorizeYoutubeUpload, uploadYoutubeUnlisted, type YoutubeUploadSession } from "@/lib/youtube-admin-upload";
+import { assertYoutubeFile, prepareYoutubeVideo } from "@/lib/youtube-audio-video";
+import { youtubeWatchUrl } from "@/lib/youtube-link";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
 type Entity = "playlist" | "episode";
 type AudioProvider = "b2" | "cloudinary";
+type MediaProvider = AudioProvider | "youtube";
+interface PreparedYoutube {source:File; title:string; description:string; video?:File; session?:YoutubeUploadSession; id?:string; duration?:number;}
 type EntityItem = Playlist | Episode;
 type Feedback = { text: string; error?: boolean };
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
@@ -83,8 +88,33 @@ export function AdminDashboard({ email }: { email: string }) {
   const [refreshRequired, setRefreshRequired] = useState(false);
   const loadGeneration = useRef(0);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [uploadPhase, setUploadPhase] = useState<"cover" | "audio" | "save" | null>(null);
+  const [uploadPhase, setUploadPhase] = useState<"cover" | "audio" | "encode" | "youtube" | "save" | null>(null);
   const inFlight = useRef(false);
+  const [mediaProvider, setMediaProvider] = useState<MediaProvider>("b2");
+  const [youtubeConnected,setYoutubeConnected]=useState(false);
+  const [youtubeConnecting,setYoutubeConnecting]=useState(false);
+  const youtubeToken=useRef<string|null>(null);
+  const youtubePrepared=useRef<PreparedYoutube|null>(null);
+  const youtubeAbort=useRef<AbortController|null>(null);
+  const [pendingYoutubeId,setPendingYoutubeId]=useState<string|null>(null);
+  const [hasYoutubeSession,setHasYoutubeSession]=useState(false);
+  useEffect(()=>()=>youtubeAbort.current?.abort(),[]);
+  async function connectYoutube(){
+    if(youtubeConnecting)return;
+    setYoutubeConnecting(true);setFeedback(null);
+    try{youtubeToken.current=await authorizeYoutubeUpload(email);setYoutubeConnected(true);}
+    catch(error){youtubeToken.current=null;setYoutubeConnected(false);setFeedback({error:true,text:error instanceof Error?error.message:"Could not connect YouTube."});}
+    finally{setYoutubeConnecting(false);}
+  }
+  function resetYoutubeDraft(){
+    youtubePrepared.current=null;setPendingYoutubeId(null);setHasYoutubeSession(false);
+  }
+  function abandonYoutubeDraft(){
+    if(youtubePrepared.current?.session||youtubePrepared.current?.id) {
+      setFeedback({text:"The uploaded or partially uploaded video stays in YouTube Studio. Check Studio before uploading it again."});
+    }
+    resetYoutubeDraft();
+  }
   const titleInput = useRef<HTMLInputElement>(null);
   const editingId = editing?.id;
 
@@ -117,7 +147,7 @@ export function AdminDashboard({ email }: { email: string }) {
   }, [editingId]);
 
   function selectEntity(value: Entity) {
-    setEntity(value); setEditing(null); setFeedback(null); setLibraryFeedback(null);
+    setEntity(value); setEditing(null); setFeedback(null); setLibraryFeedback(null); setMediaProvider("b2"); abandonYoutubeDraft();
   }
 
   function reportMutationFailure(error: unknown) {
@@ -157,10 +187,21 @@ export function AdminDashboard({ email }: { email: string }) {
       const siblingEpisodes = data.episode.filter((item) => item.playlistId === selectedPlaylist?.id);
       const nextOrder = Math.max(0, ...(entity === "episode" ? siblingEpisodes : data.playlist).map((item) => item.order)) + 1;
       const common = { title, description: String(form.get("description") || "").trim() || title, order: editing?.order ?? nextOrder, status: (form.get("status") || "draft") as PublicationStatus };
-      const audio = form.get("audioFile");
+      const audio = formElement.querySelector<HTMLInputElement>('input[name="audioFile"]')?.files?.[0] ?? form.get("audioFile");
       const hasAudio = audio instanceof File && audio.size > 0;
-      const audioProvider = form.get("audioProvider") === "cloudinary" ? "cloudinary" : "b2";
-      if (entity === "episode" && !hasAudio && !priorEpisode?.audioUrl) throw new Error("Choose an audio file.");
+      const audioProvider:MediaProvider = form.get("audioProvider") === "youtube" ? "youtube" : form.get("audioProvider") === "cloudinary" ? "cloudinary" : "b2";
+      if (entity === "episode" && !hasAudio && !priorEpisode?.audioUrl && !priorEpisode?.youtubeVideoId) throw new Error("Choose an audio file.");
+      if (entity === "episode" && hasAudio && audioProvider === "youtube") {
+        assertYoutubeFile(audio);
+        if(title.length>100)throw Error("YouTube titles must be 100 characters or less.");
+        if(form.get("youtubeRights")!=="on"||form.get("youtubeAudience")!=="on") throw Error("Confirm that you can upload this content as Unlisted and that it is not made for kids.");
+        if(!youtubeToken.current&&!youtubePrepared.current?.id)throw Error("Connect YouTube first to authorize the upload.");
+        const staged=youtubePrepared.current;
+        if(staged && (staged.source!==audio || staged.title!==title || staged.description!==common.description)) {
+          if(staged.session||staged.id)throw Error("An upload already exists for the previous file or title. Finish saving it or discard the upload draft after checking YouTube Studio.");
+          resetYoutubeDraft();
+        }
+      }
       // Validate a proposed B2 replacement before transferring a cover or
       // requesting any upload authorization. Keep the server checks too.
       if (entity === "episode" && hasAudio && audioProvider === "b2") {
@@ -179,25 +220,49 @@ export function AdminDashboard({ email }: { email: string }) {
         payload = { ...common, playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
       } else {
         let audioUrl = priorEpisode?.audioUrl || "";
+        let youtubeId = priorEpisode?.youtubeVideoId;
         let publicId = priorEpisode?.cloudinaryPublicId || "";
         let b2AudioKey = priorEpisode?.b2AudioKey;
         let duration = priorEpisode?.duration || 0;
         let fileSize = priorEpisode?.fileSize || 0;
         let format = priorEpisode?.format || "mp3";
-        if (hasAudio) {
+        if (hasAudio && audioProvider === "youtube") {
+          const abort=new AbortController(); youtubeAbort.current=abort;
+          try {
+            const prepared=youtubePrepared.current??{source:audio,title,description:common.description};
+            youtubePrepared.current=prepared;
+            if(!prepared.id){
+              if(!prepared.video){
+                setUploadPhase("encode");setUploadProgress(0);
+                prepared.video=await prepareYoutubeVideo(audio,title,cover instanceof File&&cover.size?cover:undefined,abort.signal,setUploadProgress);
+                prepared.duration=await readAudioDuration(audio)||await readAudioDuration(prepared.video);
+              }
+              abort.signal.throwIfAborted();
+              setUploadPhase("youtube");setUploadProgress(0);
+              prepared.id=await uploadYoutubeUnlisted({file:prepared.video,title,description:common.description,token:youtubeToken.current!,signal:abort.signal,progress:setUploadProgress,session:prepared.session,onSession:session=>{prepared.session=session;setHasYoutubeSession(true);}});
+            }
+            youtubeId=prepared.id;setPendingYoutubeId(youtubeId??null);
+            audioUrl="";publicId="";b2AudioKey=undefined;duration=prepared.duration??0;fileSize=prepared.video?.size??audio.size;format="youtube";
+          } catch(error) {
+            if(error instanceof Error&&/authorization expired|did not authorize/i.test(error.message)){youtubeToken.current=null;setYoutubeConnected(false);}
+            if(abort.signal.aborted)throw Error("Upload stopped. If a YouTube upload was started, retry this draft to resume; check Studio before discarding.");
+            throw error;
+          } finally {youtubeAbort.current=null;}
+        } else if (hasAudio) {
+          youtubeId=undefined;
           setUploadPhase("audio"); setUploadProgress(0);
-          const upload = await mediaUpload(audio, "audio", setUploadProgress, audioProvider);
+          const upload = await mediaUpload(audio, "audio", setUploadProgress, audioProvider==="cloudinary"?"cloudinary":"b2");
           b2AudioKey = typeof upload.b2AudioKey === "string" ? upload.b2AudioKey : undefined;
           audioUrl = String(upload.secure_url || ""); publicId = String(upload.public_id || ""); duration = Number(upload.duration || 0); fileSize = Number(upload.bytes || audio.size); format = String(upload.format || audio.type.split("/")[1] || "audio");
         }
-        if (!audioUrl) throw new Error("Choose an audio file.");
-        payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, ...(b2AudioKey ? { b2AudioKey } : {}), cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
+        if (!audioUrl && !youtubeId) throw new Error("Choose an audio file.");
+        payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, ...(youtubeId ? {youtubeVideoId:youtubeId} : {}), ...(b2AudioKey ? { b2AudioKey } : {}), cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
       }
       setUploadPhase("save");
       await saveContent({ action: editing ? "update" : "create", entity, id: editing?.id, data: payload });
       // A confirmed mutation is not a failed save if its follow-up read stalls.
       const success = editing ? "Changes saved." : "Content created.";
-      setEditing(null); formElement.reset(); setUploadPhase(null);
+      setEditing(null); formElement.reset(); setUploadPhase(null); resetYoutubeDraft();setMediaProvider("b2");
       setFeedback({ text: success });
       setFeedback({ text: success + await refreshAfterCommit() });
     } catch (error) { reportMutationFailure(error); setFeedback({ text: error instanceof Error ? error.message : "Save failed.", error: true }); }
@@ -278,18 +343,27 @@ export function AdminDashboard({ email }: { email: string }) {
           <fieldset className="admin-form" disabled={busy || reordering}>
           {entity === "episode" ? <label className="wide">Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId ?? (entity === "episode" ? activePlaylistId : "")} required><option value="" disabled>Select a playlist</option>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
           <label className="wide">Title<input ref={titleInput} name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
-          {entity === "episode" ? <label className="wide"><span><FileAudio aria-hidden="true" /> {editing ? "Replace audio file (optional)" : "Audio file"}</span><input name="audioFile" type="file" accept="audio/*" aria-describedby="audio-storage-hint" required={!editing} /></label> : null}
-          {entity === "episode" ? <label>Audio storage<select name="audioProvider" aria-describedby="audio-storage-hint" defaultValue={editing ? (editing as Episode).b2AudioKey ? "b2" : "cloudinary" : "b2"}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option></select></label> : null}
-          {entity === "episode" ? <p id="audio-storage-hint" className="admin-field-hint wide">Choose storage for this upload. B2 accepts up to 24 MB. Cover images use Cloudinary.</p> : null}
+          {entity === "episode" ? <label className="wide"><span><FileAudio aria-hidden="true" /> {mediaProvider==="youtube" ? (editing?"Replace audio or video (optional)":"Audio or video file") : editing ? "Replace audio file (optional)" : "Audio file"}</span><input name="audioFile" type="file" accept={mediaProvider==="youtube"?"audio/*,video/*":"audio/*"} aria-describedby="audio-storage-hint" required={!editing} /></label> : null}
+          {entity === "episode" ? <label>Audio storage<select name="audioProvider" aria-describedby="audio-storage-hint" value={mediaProvider} onChange={event=>{if(hasYoutubeSession||pendingYoutubeId){setFeedback({error:true,text:"Finish saving or discard the current YouTube upload draft before changing storage."});return;}setMediaProvider(event.target.value as MediaProvider);}}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option><option value="youtube">YouTube (Unlisted video)</option></select></label> : null}
+          {entity === "episode" ? <p id="audio-storage-hint" className="admin-field-hint wide">{mediaProvider==="youtube"?"Audio is converted on this device into a video; a supplied cover or Pod’s default artwork is used. Keep this page open. Anyone with the Unlisted link can watch.": "Choose storage for this upload. B2 accepts up to 24 MB. Cover images use Cloudinary."}</p> : null}
+          {entity==="episode"&&mediaProvider==="youtube"&&<div className="wide youtube-admin-upload">
+            <button type="button" disabled={youtubeConnecting} onClick={()=>void connectYoutube()}>{youtubeConnecting?"Connecting…":youtubeConnected?"Reconnect YouTube":"Connect YouTube"}</button>
+            {youtubeConnected&&<p role="status">YouTube upload authorized for this session.</p>}
+            <label><input type="checkbox" name="youtubeRights"/> I own or have permission to upload this media and understand anyone with the Unlisted link can watch.</label>
+            <label><input type="checkbox" name="youtubeAudience"/> This video is not made for kids.</label>
+            {pendingYoutubeId&&<p role="status">Uploaded: <a href={youtubeWatchUrl(pendingYoutubeId)!} target="_blank" rel="noopener">Open video</a>. Retry Save if processing is not finished.</p>}
+            {(pendingYoutubeId||hasYoutubeSession)&&<button type="button" onClick={abandonYoutubeDraft}>Discard upload draft</button>}
+          </div>}
           {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
           <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>
-          <div className="form-actions wide"><button className="admin-primary" disabled={busy || reordering || refreshRequired || (entity === "episode" && !data.playlist.length)}>{busy && uploadPhase ? <Loader2 className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {busy && uploadPhase ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => { setEditing(null); setFeedback(null); }}>Cancel</button> : null}</div>
+          <div className="form-actions wide"><button className="admin-primary" disabled={busy || youtubeConnecting || reordering || refreshRequired || (entity === "episode" && !data.playlist.length)}>{busy && uploadPhase ? <Loader2 className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {busy && uploadPhase ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => { setEditing(null); setFeedback(null); setMediaProvider("b2"); abandonYoutubeDraft(); }}>Cancel</button> : null}</div>
           </fieldset>
           {entity === "episode" && catalogState === "ready" && !data.playlist.length ? <p className="admin-field-hint">Create a playlist before adding audio.</p> : null}
-          {uploadPhase === "cover" || uploadPhase === "audio" ? (
-            <div className="upload-meter" role="progressbar" aria-label={uploadPhase === "audio" ? "Audio upload" : "Cover upload"} aria-valuenow={uploadProgress}><span style={{ width: `${uploadProgress}%` }} /><strong>{uploadPhase === "audio" ? "Audio" : "Cover"} · {uploadProgress}%</strong></div>
+          {uploadPhase === "cover" || uploadPhase === "audio" || uploadPhase === "encode" || uploadPhase === "youtube" ? (
+            <div className="upload-meter" role="progressbar" aria-label={uploadPhase === "youtube" ? "YouTube upload" : uploadPhase === "encode" ? "Video conversion" : uploadPhase === "audio" ? "Audio upload" : "Cover upload"} aria-valuenow={uploadProgress}><span style={{ width: `${uploadProgress}%` }} /><strong>{uploadPhase === "youtube" ? "YouTube upload" : uploadPhase === "encode" ? "Converting audio to video" : uploadPhase === "audio" ? "Audio" : "Cover"} · {uploadProgress}%</strong></div>
           ) : uploadPhase === "save" ? <p className="admin-field-hint" role="status">Saving details…</p> : null}
+          {(uploadPhase==="youtube"||uploadPhase==="encode")&&<button type="button" onClick={()=>youtubeAbort.current?.abort()}>Cancel upload</button>}
           {feedback ? <p className="form-message" role={feedback.error ? "alert" : "status"}>{feedback.text}</p> : null}
         </form></section>
         <section id="library" className="admin-section" aria-labelledby="admin-library-title"><div className="admin-section-title"><span className="admin-section-icon"><FolderTree aria-hidden="true" /></span><div><h2 id="admin-library-title">Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}{catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
@@ -299,13 +373,13 @@ export function AdminDashboard({ email }: { email: string }) {
         <div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{entity === "episode" ? <div className="episode-order-actions">
           <button type="button" aria-label={`Move ${item.title} up`} disabled={busy || reordering || refreshRequired || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
           <button type="button" aria-label={`Move ${item.title} down`} disabled={busy || reordering || refreshRequired || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
-        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering || refreshRequired} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering || refreshRequired} className="danger" onClick={(event) => requestDelete(item, event.currentTarget)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
+        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering || refreshRequired} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); abandonYoutubeDraft(); setMediaProvider(entity==="episode"&&"youtubeVideoId" in item && item.youtubeVideoId?"youtube":entity==="episode"&&"b2AudioKey" in item&&item.b2AudioKey?"b2":"cloudinary"); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering || refreshRequired} className="danger" onClick={(event) => requestDelete(item, event.currentTarget)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
       </main>
       <dialog ref={deleteDialog} className="admin-delete-dialog" aria-labelledby="admin-delete-title" aria-describedby="admin-delete-description" onClose={dismissDelete}>
         {deleting ? <>
           <span className="admin-delete-icon"><Trash2 aria-hidden="true" /></span>
           <h2 id="admin-delete-title">Delete {deleting.entity}?</h2>
-          <p id="admin-delete-description"><strong>{deleting.item.title}</strong> will be deleted. This cannot be undone.</p>
+          <p id="admin-delete-description"><strong>{deleting.item.title}</strong> will be deleted. This cannot be undone. {"youtubeVideoId" in deleting.item && deleting.item.youtubeVideoId ? "Only the Pod entry is removed; the original video remains in YouTube Studio." : ""}</p>
           <div className="admin-delete-actions">
             <button type="button" ref={deleteCancel} onClick={() => deleteDialog.current?.close()}>Cancel</button>
             <button type="button" className="admin-delete-primary" onClick={() => void remove()}>Delete</button>
@@ -315,4 +389,5 @@ export function AdminDashboard({ email }: { email: string }) {
     </div>
   );
 }
+
 

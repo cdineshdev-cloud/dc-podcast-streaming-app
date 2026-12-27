@@ -78,11 +78,11 @@ export async function checkYoutubeVideo(id: string, key: string) {
   // A fresh status lookup for every explicit Watch request; never use search
   // results or a prior cached status as authority for creating an iframe.
   consumeBudget("lookup");
-  const items = await dataRequest("videos", { part: "snippet,status", id, fields: "items(id,snippet/title,snippet/channelTitle,status/embeddable,status/madeForKids,status/privacyStatus)" }, key);
+  const items = await dataRequest("videos", { part: "snippet,status", id, fields: "items(id,snippet/title,snippet/channelTitle,status/embeddable,status/madeForKids,status/privacyStatus,status/uploadStatus)" }, key);
   const item = items.find(value => value.id === id);
   const metadata = item && result(item.id, item.snippet);
   const status = object(item?.status);
-  return { id, title: metadata?.title ?? "YouTube video", approved: Boolean(metadata && status.embeddable === true && status.madeForKids === false && (status.privacyStatus === "public" || status.privacyStatus === "unlisted")) };
+  return { id, title: metadata?.title ?? "YouTube video", approved: Boolean(metadata && status.embeddable === true && status.madeForKids === false && (status.privacyStatus === "public" || status.privacyStatus === "unlisted") && (!status.uploadStatus || status.uploadStatus === "processed")), unlisted: status.privacyStatus === "unlisted" };
 }
 
 
@@ -109,3 +109,4 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
   })().then(results=>{featuredCache={expiry:Date.now()+(results.length?60*60_000:60_000),results};return results;}).finally(()=>{featuredInFlight=null;});
   return featuredInFlight;
 }
+

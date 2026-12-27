@@ -14,7 +14,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "public/pod-encoder-v013/**", // generated pinned vendor WebAssembly and JS, not app source
   ]),
 ]);
 
 export default eslintConfig;
+

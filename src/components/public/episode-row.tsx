@@ -5,11 +5,12 @@ import { formatTime } from "@/lib/format";
 import { usePlayer } from "@/components/player/player-provider";
 import type { Episode } from "@/types/podcast";
 
-export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episode[]; embedded?: boolean }) {
+export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable }: { episode: Episode; queue: Episode[]; embedded?: boolean; onYoutube?: (episode: Episode) => void; youtubeAvailable?: boolean }) {
   const player = usePlayer();
   // The catalogue can replace a recording while the previous revision stays
   // available offline. Match the exact media identity, just like playEpisode.
-  const isCurrent = player.current?.id === episode.id && player.current.audioUrl === episode.audioUrl;
+  const video = Boolean(episode.youtubeVideoId);
+  const isCurrent = !video && player.current?.id === episode.id && player.current.audioUrl === episode.audioUrl;
   const state = player.states[episode.id];
   const downloaded = player.downloads.some((item) => item.episodeId === episode.id && item.audioUrl === episode.audioUrl);
   const progress = player.downloadProgress[episode.id];
@@ -17,7 +18,7 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
 
   return (
     <article className={`episode-row ${isCurrent ? "is-current" : ""}`}>
-      <button className="episode-play" onClick={() => void player.playEpisode(episode, queue)} aria-label={`${isCurrent && (player.playing || player.loading) ? "Pause" : "Play"} ${episode.title}`}>
+      <button className="episode-play" onClick={() => video ? onYoutube?.(episode) : void player.playEpisode(episode, queue)} disabled={video && !youtubeAvailable} aria-label={`${isCurrent && (player.playing || player.loading) ? "Pause" : "Play"} ${episode.title}`}>
         {isCurrent && (player.playing || player.loading) ? <Pause /> : <Play />}
       </button>
       <div className="episode-copy">
@@ -26,24 +27,25 @@ export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episod
           <h3>{episode.title}</h3>
         </div>
         {episode.description.trim() !== episode.title.trim() ? <p>{episode.description}</p> : null}
-        <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
+        <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{video ? <span>YouTube · {youtubeAvailable ? "Watch online" : "Unavailable"}</span> : null}{!video && downloaded ? <span className="success-text">Offline ready</span> : null}</div>
         {player.downloadErrors[episode.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[episode.id]}</p> : null}
         {percent > 0 && percent < 95 ? <div className="resume-bar" role="progressbar" aria-label={`Listening progress: ${episode.title}`} aria-valuenow={Math.round(percent)}><span style={{ width: `${percent}%` }} /></div> : null}
       </div>
       <div className="episode-actions">
         <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label={`Like episode: ${episode.title}`} aria-pressed={state?.reaction === "like"}><ThumbsUp /></button>
         <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label={`Dislike episode: ${episode.title}`} aria-pressed={state?.reaction === "dislike"}><ThumbsDown /></button>
-        {(progress && !downloaded ? (
+        {!video && (progress && !downloaded ? (
           <button onClick={() => player.cancelDownload(episode.id)} aria-label={`Cancel offline download: ${episode.title}`}><X /></button>
         ) : downloaded ? (
           <button onClick={() => void player.removeDownload(episode)} aria-label={`Remove offline download: ${episode.title}`}><Trash2 /></button>
         ) : (
           <button onClick={() => void player.download(episode)} aria-label={`Download inside app: ${episode.title}`}><Download /></button>
         ))}
-        {progress ? <span className="download-progress" role="progressbar" aria-label={`Download progress: ${episode.title}`} aria-valuenow={progress}>{progress}%</span> : null}
+        {!video && progress ? <span className="download-progress" role="progressbar" aria-label={`Download progress: ${episode.title}`} aria-valuenow={progress}>{progress}%</span> : null}
       </div>
     </article>
   );
 }
+
 
 
