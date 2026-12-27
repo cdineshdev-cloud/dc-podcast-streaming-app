@@ -133,3 +133,31 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
 });
 
 
+
+
+test("initial YouTube availability waits for the actual server decision", async ({ page, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let queries = 0;
+  await page.context().route("**/*", async route => {
+    const r = route.request(), url = new URL(r.url());
+    if (url.origin === origin && url.pathname === "/api/youtube") {
+      if (r.method() === "GET") { await gate; return route.fulfill({ json: { visible: true, available: true } }); }
+      queries++;
+      return route.fulfill({ json: { results: [] } });
+    }
+    if (url.origin === origin && !url.pathname.startsWith("/api/") && r.resourceType() !== "media") return route.continue();
+    return route.abort();
+  });
+  try {
+    await page.goto("/youtube", { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("Checking YouTube availability…", { exact: true })).toBeVisible();
+    await expect(page.getByText("YouTube is disabled or unavailable.", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Search YouTube", { exact: true })).toHaveCount(0);
+    expect(queries).toBe(0);
+  } finally { release(); }
+  await expect(page.getByLabel("Search YouTube", { exact: true })).toBeEnabled();
+  await expect(page.getByText("Checking YouTube availability…", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("YouTube is disabled or unavailable.", { exact: true })).toHaveCount(0);
+});
