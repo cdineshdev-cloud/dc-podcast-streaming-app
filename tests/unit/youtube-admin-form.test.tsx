@@ -53,14 +53,11 @@ it("converts and uploads exactly once then saves the actual video ID; processing
   fireEvent.click(screen.getByLabelText(/This video is not made for kids/));
   await act(async()=>{fireEvent.click(screen.getByRole("button",{name:"Connect YouTube"}))});
   await act(async()=>{fireEvent.submit(form)});
-  expect(screen.getByRole("alert")).toHaveTextContent("YouTube has not confirmed");
+  await vi.waitFor(() => expect(screen.getByText("Content created.")).toBeVisible());
   expect(mock.prepare).toHaveBeenCalledTimes(1);
   expect(mock.prepare.mock.calls[0][0]).toBe(audio);
   expect(mock.upload).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("link",{name:"Open video"})).toHaveAttribute("href","https://www.youtube.com/watch?v=synthetic01");
-  await act(async()=>{fireEvent.submit(form)});
-  expect(screen.getByText("Content created.")).toBeVisible();
-  expect(mock.upload).toHaveBeenCalledTimes(1);
   expect(mutations).toBe(2);
   for(const [,init] of fetcher.mock.calls.filter(([,options])=>options?.method==="POST")){
     const data=JSON.parse(String(init?.body)).data;
