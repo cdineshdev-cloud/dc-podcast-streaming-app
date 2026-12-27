@@ -34,12 +34,12 @@ type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:s
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
- const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);
+ const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);const [retryCount,setRetryCount]=useState(0);useEffect(()=>{setRetryCount(0);},[props.id]);
  useEffect(()=>{const update=()=>setFullscreen(!!container.current?.contains(document.fullscreenElement));document.addEventListener("fullscreenchange",update);update();return()=>document.removeEventListener("fullscreenchange",update);},[]);
  async function toggleFullscreen(){const frame=container.current?.querySelector("iframe");if(!frame)return;try{if(document.fullscreenElement===frame){await document.exitFullscreen();return;}if(typeof frame.requestFullscreen==="function"&&document.fullscreenEnabled){await frame.requestFullscreen();return;}setNotice("Use the full screen control in the official YouTube player.");}catch{setNotice("Full screen is unavailable in this browser. Use the official player control.");}}
  useEffect(()=>{
   const host=container.current;if(!host)return;
-  let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
+  let disposed=false, retryTimer:number|undefined, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
   let lastSaved=-1, observedPlayback=false, fullyVisible=false, autoplayAttempted=false, resumeAfterVisibility=false, visibilitySuspended=false, lastVisiblePlaying=Boolean(props.playWhenVisible);
   // A nonsecret, ephemeral playback-instance marker prevents queued host
   // commands for a previous video affecting the next one.
@@ -114,22 +114,22 @@ export function OfficialYoutubePlayer(props:Props){
    report();
   };
   void loadApi().then(YT=>{if(disposed)return;player=new YT.Player(frame,{events:{
-   onReady:event=>{if(disposed)return;player=event.target;api.current=player;connected=true;setReady(true);tryVisibleAutoplay();report();timer=window.setInterval(report,500);},
+   onReady:event=>{if(disposed)return;player=event.target;api.current=player;connected=true;setReady(true);setNotice("");tryVisibleAutoplay();report();timer=window.setInterval(report,500);},
    onStateChange:report,onPlaybackRateChange:report,
-   onError:()=>{failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
+   onError:()=>{if(retryCount<2){setNotice("Preparing YouTube playback…");retryTimer=window.setTimeout(()=>{if(!disposed)setRetryCount(c=>c+1);},2500);return;}failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
    onAutoplayBlocked:()=>{setNotice("Tap Play in the official video player to start.");report();}
   }});}).catch(()=>{if(!disposed)setNotice("Use the controls in the official YouTube player.");});
   const stop=()=>{
    if(disposed)return;
    savePosition();disposed=true;
    // Tear down the actual iframe before another media source can play.
-   try{player?.pauseVideo();}catch{}observer.disconnect();window.clearInterval(timer);
+   try{player?.pauseVideo();}catch{}observer.disconnect();window.clearInterval(timer);window.clearTimeout(retryTimer);
    commandRef.current=()=>{};api.current=null;if(props.remote)setVideoRemote(null);
    try{player?.destroy();}catch{}frame.remove();
   };
   const unregister=registerYoutubeStop(stop);
   return()=>{unregister();stop();};
- },[props.id,props.title,props.remote,props.resumeSeconds,props.playWhenVisible]);
+ },[props.id,props.title,props.remote,props.resumeSeconds,props.playWhenVisible,retryCount]);
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
  const format=formatTime;
  const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
