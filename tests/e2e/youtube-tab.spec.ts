@@ -215,3 +215,11 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await expect(player.locator("iframe")).toHaveCount(1);
   await expect(player.getByRole("button",{name:"Close player"})).toBeVisible();
 });
+
+test("YouTube privacy information is on a dedicated reading page",async({page})=>{
+ await page.goto("/youtube/privacy");
+ await expect(page.getByRole("heading",{name:"YouTube privacy & terms"})).toBeVisible();
+ await expect(page.getByRole("link",{name:"Back to YouTube"})).toHaveAttribute("href","/youtube");
+ await expect(page.getByRole("link",{name:"YouTube Terms of Service"})).toHaveAttribute("href","https://www.youtube.com/t/terms");
+ await expect(page.getByRole("link",{name:"Google Privacy Policy"})).toHaveAttribute("href","https://policies.google.com/privacy");
+});

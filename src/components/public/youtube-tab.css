@@ -180,3 +180,6 @@
 
 .youtube-now-playing[data-short="true"] .youtube-official-frame{width:min(100%,360px);height:clamp(200px,calc(100dvh - 240px),640px);max-height:none;aspect-ratio:auto}
 .youtube-now-playing[data-short="true"] .youtube-official-frame iframe{height:100%;width:100%;aspect-ratio:auto}
+
+.youtube-privacy-footer{display:flex;justify-content:center;padding:4px 0 12px}
+.youtube-panel .youtube-privacy-footer a{border:0;background:transparent;box-shadow:none;padding:8px 10px;font-size:13px;text-decoration:none;color:var(--muted)}
