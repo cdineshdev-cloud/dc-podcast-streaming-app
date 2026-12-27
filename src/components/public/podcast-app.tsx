@@ -61,6 +61,10 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   }, [embedded, view.type, player.playing, player.loading]);
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
+    if (embedded && !navigator.onLine) {
+      const frame = requestAnimationFrame(() => setView({ type: "downloads" }));
+      return () => cancelAnimationFrame(frame);
+    }
     if (embedded || (shortcut !== "search" && shortcut !== "downloads" && shortcut !== "library")) return;
     const frame = requestAnimationFrame(() => {
       setView({ type: shortcut });
@@ -272,4 +276,5 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     </div>
   );
 }
+
 

@@ -152,6 +152,7 @@ test("short Home does not scroll merely to reserve a player", async ({ page }) =
 
 
 test("embedded Pod plays cached synthetic episode offline and exports a portable saved-list link", async ({ page }) => {
+  test.setTimeout(90_000);
   await page.goto("/embed/study-desktop");
   const title = "Synthetic embedded audio";
   await page.evaluate(async (title) => {
@@ -185,11 +186,17 @@ test("embedded Pod plays cached synthetic episode offline and exports a portable
   await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
   await expect(page.getByLabel("Pod backup link")).toHaveValue("https://dc-podcast-streaming-app-hygu.vercel.app/?view=downloads#saved=qa-embedded");
   await expect(page.getByText("Offline ready")).toBeVisible();
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.scriptURL.endsWith("/embed/study-desktop-sw.js"), undefined, { timeout: 60_000 });
   await page.context().setOffline(true);
   try {
+    // Reopen in a fresh document, not just a still-mounted player.
+    const cold = await page.reload({ waitUntil: "domcontentloaded" });
+    expect(cold?.fromServiceWorker()).toBe(true);
+    await expect(page.getByLabel("Pod backup link")).toHaveValue("https://dc-podcast-streaming-app-hygu.vercel.app/?view=downloads#saved=qa-embedded");
     await page.getByRole("button", { name: "Play " + title }).click();
     await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentSrc.startsWith("blob:") && a.duration >= 10 && !a.paused)).toBe(true);
   } finally { await page.context().setOffline(false); }
   await page.getByRole("button", { name: "Remove offline download: " + title }).click();
   await expect(page.getByLabel("Pod backup link")).toHaveCount(0);
 });
+

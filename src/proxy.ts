@@ -25,7 +25,7 @@ export function proxy(request: NextRequest) {
     "font-src 'self' data:",
     embedDocument ? "frame-src https://www.youtube.com https://www.youtube-nocookie.com" : youtubeDocument ? "frame-src https://www.youtube.com" : `frame-src 'self'${firebaseAuthOrigin}`,
     `connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com${firebaseAuthOrigin}${audioStorage}`,
-    embedDocument ? "worker-src 'none'" : "worker-src 'self' blob:",
+    embedDocument ? "worker-src 'self'" : "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
     embedDocument ? "form-action 'none'" : "form-action 'self'",
@@ -57,4 +57,5 @@ export const config = {
     ] },
     { source: "/((?!api|_next/static|_next/image|favicon.ico|icons|sw.js|embed/study-desktop(?:/|$)).*)", missing: [{ type: "header", key: "next-router-prefetch" }, { type: "header", key: "purpose", value: "prefetch" }] }],
 };
+
 

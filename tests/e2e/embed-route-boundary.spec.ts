@@ -7,7 +7,7 @@ test("only canonical listener GET/HEAD can be framed; private and non-document v
     expect(r.status()).toBe(200);expect(r.headers()["x-frame-options"]).toBeUndefined();
     const csp=r.headers()["content-security-policy"];
     expect(csp).toContain("frame-ancestors "+parent+";");
-    expect(csp).toContain("worker-src 'none'");expect(csp.split(";").map(directive => directive.trim()).find(directive => directive.startsWith("frame-src "))).toBe("frame-src https://www.youtube.com https://www.youtube-nocookie.com");expect(csp).toContain("form-action 'none'");
+    expect(csp).toContain("worker-src 'self'");expect(csp.split(";").map(directive => directive.trim()).find(directive => directive.startsWith("frame-src "))).toBe("frame-src https://www.youtube.com https://www.youtube-nocookie.com");expect(csp).toContain("form-action 'none'");
     expect(r.headers()["cache-control"]).toContain("no-store");
   }
   const variants:[string,{method?:string,headers?:Record<string,string>}][]=[
@@ -25,3 +25,4 @@ test("only canonical listener GET/HEAD can be framed; private and non-document v
     if(url.startsWith("/api/admin")||url.startsWith("/api/auth"))expect(r.headers()["cache-control"]).toContain("no-store");
   }
 });
+

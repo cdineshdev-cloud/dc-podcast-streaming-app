@@ -17,7 +17,11 @@ export function OfflineBanner({ embedded = false }: { embedded?: boolean } = {})
 export function PwaProvider({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {
-    if (!embedded && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => undefined);
+    if ("serviceWorker" in navigator) {
+      const path = embedded ? "/embed/study-desktop-sw.js" : "/sw.js";
+      const scope = embedded ? "/embed/study-desktop" : "/";
+      void navigator.serviceWorker.register(path, { scope, updateViaCache: "none" }).catch(() => undefined);
+    }
     const sync = () => setOffline(!navigator.onLine);
     sync();
     window.addEventListener("online", sync);
@@ -90,4 +94,5 @@ export function InstallPodButton() {
     </dialog>
   </>;
 }
+
 
