@@ -8,7 +8,7 @@ import { formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
 import { displayRemainingTime, queueNavigation } from "./playback-controls";
 
-export function NowPlaying({ embedded = false }: { embedded?: boolean } = {}) {
+export function NowPlaying() {
   const player = usePlayer();
   const progress = usePlayerProgress();
   const duration = progress.duration || player.current?.duration || 0;
@@ -58,7 +58,7 @@ export function NowPlaying({ embedded = false }: { embedded?: boolean } = {}) {
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
           <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
           <button className={player.repeat ? "active" : ""} aria-pressed={player.repeat} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
-          {!embedded && <button title={downloaded ? undefined : "Download once to listen offline without streaming."} disabled={downloaded || Boolean(player.downloadProgress[player.current.id])} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : player.downloadProgress[player.current.id] ? "Downloading…" : "Download"}</button>}
+          {<button title={downloaded ? undefined : "Download once to listen offline without streaming."} disabled={downloaded || Boolean(player.downloadProgress[player.current.id])} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : player.downloadProgress[player.current.id] ? "Downloading…" : "Download"}</button>}
         </div>
         {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">
@@ -69,3 +69,4 @@ export function NowPlaying({ embedded = false }: { embedded?: boolean } = {}) {
     </dialog>
   );
 }
+

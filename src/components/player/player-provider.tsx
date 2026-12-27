@@ -53,7 +53,7 @@ interface PlayerContextValue {
 const PlayerContext = createContext<PlayerContextValue | null>(null);
 const PlayerProgress = createContext({ currentTime: 0, duration: 0 });
 
-export function PlayerProvider({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
+export function PlayerProvider({ children }: { children: React.ReactNode; embedded?: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const generation = useRef(0);
   const playCommand = useRef(0);
@@ -92,7 +92,7 @@ export function PlayerProvider({ children, embedded = false }: { children: React
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getEpisodeStates().catch(() => []), embedded ? Promise.resolve([] as DownloadRecord[]) : getDownloads().catch(() => []), getPreference("speed", 1).catch(() => 1), getPreference("volume", 1).catch(() => 1)]).then(([savedStates, savedDownloads, savedSpeed, savedVolume]) => {
+    void Promise.all([getEpisodeStates().catch(() => []), getDownloads().catch(() => []), getPreference("speed", 1).catch(() => 1), getPreference("volume", 1).catch(() => 1)]).then(([savedStates, savedDownloads, savedSpeed, savedVolume]) => {
       if (!active) return;
       setStates((recent) => ({ ...Object.fromEntries(savedStates.map((state) => [state.episodeId, state])), ...recent }));
       setDownloads((recent) => [...recent, ...savedDownloads.filter((record) => !recent.some((item) => item.episodeId === record.episodeId))]);
@@ -100,7 +100,7 @@ export function PlayerProvider({ children, embedded = false }: { children: React
       setVolumeState(savedVolume);
     });
     return () => { active = false; };
-  }, [embedded]);
+  }, []);
 
   const journal = useCallback((audio: HTMLAudioElement, ended = false) => {
     const active = source.current;
@@ -157,7 +157,7 @@ export function PlayerProvider({ children, embedded = false }: { children: React
 
     try {
       const [playable, saved] = await Promise.all([
-        embedded ? Promise.resolve({ url: episode.audioUrl, revoke: false }) : getPlayableUrl(episode.audioUrl).catch(() => ({ url: episode.audioUrl, revoke: false })),
+        getPlayableUrl(episode.audioUrl).catch(() => ({ url: episode.audioUrl, revoke: false })),
         getEpisodeState(episode.id).catch(() => undefined),
       ]);
       if (token !== generation.current || audioRef.current !== audio) {
@@ -179,7 +179,7 @@ export function PlayerProvider({ children, embedded = false }: { children: React
       setPlaying(false); setLoading(false);
       setPlaybackError("Couldn’t open this episode. Tap Play to retry.");
     }
-  }, [clearWaiting, journal, requestPlay, embedded]);
+  }, [clearWaiting, journal, requestPlay]);
 
   const setPlayback = useCallback(async (play: boolean) => {
     const audio = audioRef.current;
@@ -265,7 +265,6 @@ export function PlayerProvider({ children, embedded = false }: { children: React
   }, [states]);
 
   const download = useCallback((episode: Episode): Promise<boolean> => {
-    if (embedded) return Promise.resolve(false);
     const pending = pendingDownloads.current.get(episode.id);
     if (pending) return pending.url === episode.audioUrl ? pending.promise : Promise.resolve(false);
     const promise = (async () => {
@@ -299,17 +298,17 @@ export function PlayerProvider({ children, embedded = false }: { children: React
     })();
     pendingDownloads.current.set(episode.id, { url: episode.audioUrl, promise });
     return promise;
-  }, [embedded]);
+  }, []);
 
   const removeDownload = useCallback(async (episode: Episode) => {
-    if (embedded || pendingDownloads.current.has(episode.id)) return;
+    if (pendingDownloads.current.has(episode.id)) return;
     try {
       await deleteDownload(episode.id);
       setDownloads((items) => items.filter((item) => item.episodeId !== episode.id));
     } catch {
       setDownloadErrors((value) => ({ ...value, [episode.id]: "Couldn’t remove this download. Try again." }));
     }
-  }, [embedded]);
+  }, []);
 
   const expireSleepTimer = useCallback((timerFired = false) => {
     const deadline = sleepDeadline.current;
@@ -489,3 +488,4 @@ export function usePlayer() {
 
 export const usePlayerProgress = () => useContext(PlayerProgress);
 export { SPEEDS };
+

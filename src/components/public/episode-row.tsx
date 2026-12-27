@@ -5,14 +5,14 @@ import { formatTime } from "@/lib/format";
 import { usePlayer } from "@/components/player/player-provider";
 import type { Episode } from "@/types/podcast";
 
-export function EpisodeRow({ episode, queue, embedded = false }: { episode: Episode; queue: Episode[]; embedded?: boolean }) {
+export function EpisodeRow({ episode, queue }: { episode: Episode; queue: Episode[]; embedded?: boolean }) {
   const player = usePlayer();
   // The catalogue can replace a recording while the previous revision stays
   // available offline. Match the exact media identity, just like playEpisode.
   const isCurrent = player.current?.id === episode.id && player.current.audioUrl === episode.audioUrl;
   const state = player.states[episode.id];
-  const downloaded = !embedded && player.downloads.some((item) => item.episodeId === episode.id && item.audioUrl === episode.audioUrl);
-  const progress = embedded ? undefined : player.downloadProgress[episode.id];
+  const downloaded = player.downloads.some((item) => item.episodeId === episode.id && item.audioUrl === episode.audioUrl);
+  const progress = player.downloadProgress[episode.id];
   const percent = episode.duration ? Math.min(100, ((state?.progress ?? 0) / episode.duration) * 100) : 0;
 
   return (
@@ -27,19 +27,20 @@ export function EpisodeRow({ episode, queue, embedded = false }: { episode: Epis
         </div>
         {episode.description.trim() !== episode.title.trim() ? <p>{episode.description}</p> : null}
         <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{downloaded ? <span className="success-text">Offline ready</span> : null}</div>
-        {!embedded && player.downloadErrors[episode.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[episode.id]}</p> : null}
+        {player.downloadErrors[episode.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[episode.id]}</p> : null}
         {percent > 0 && percent < 95 ? <div className="resume-bar" role="progressbar" aria-label={`Listening progress: ${episode.title}`} aria-valuenow={Math.round(percent)}><span style={{ width: `${percent}%` }} /></div> : null}
       </div>
       <div className="episode-actions">
         <button className={state?.reaction === "like" ? "active" : ""} onClick={() => void player.react(episode.id, "like")} aria-label={`Like episode: ${episode.title}`} aria-pressed={state?.reaction === "like"}><ThumbsUp /></button>
         <button className={state?.reaction === "dislike" ? "active" : ""} onClick={() => void player.react(episode.id, "dislike")} aria-label={`Dislike episode: ${episode.title}`} aria-pressed={state?.reaction === "dislike"}><ThumbsDown /></button>
-        {!embedded && (downloaded ? (
+        {(downloaded ? (
           <button onClick={() => void player.removeDownload(episode)} aria-label={`Remove offline download: ${episode.title}`}><Trash2 /></button>
         ) : (
           <button disabled={Boolean(progress)} onClick={() => void player.download(episode)} aria-label={`Download inside app: ${episode.title}`}><Download /></button>
         ))}
-        {!embedded && progress ? <span className="download-progress" role="progressbar" aria-label={`Download progress: ${episode.title}`} aria-valuenow={progress}>{progress}%</span> : null}
+        {progress ? <span className="download-progress" role="progressbar" aria-label={`Download progress: ${episode.title}`} aria-valuenow={progress}>{progress}%</span> : null}
       </div>
     </article>
   );
 }
+

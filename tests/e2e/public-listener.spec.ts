@@ -149,3 +149,47 @@ test("short Home does not scroll merely to reserve a player", async ({ page }) =
   }));
   expect(before.height).toBeLessThanOrEqual(before.viewport);
 });
+
+
+test("embedded Pod plays cached synthetic episode offline and exports a portable saved-list link", async ({ page }) => {
+  await page.goto("/embed/study-desktop");
+  const title = "Synthetic embedded audio";
+  await page.evaluate(async (title) => {
+    const bytes = new Uint8Array(44 + 8000 * 2 * 10);
+    const v = new DataView(bytes.buffer);
+    const label = (n: number, s: string) => [...s].forEach((c, i) => { bytes[n + i] = c.charCodeAt(0); });
+    label(0, "RIFF"); v.setUint32(4, bytes.length - 8, true); label(8, "WAVEfmt ");
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    label(36, "data"); v.setUint32(40, bytes.length - 44, true);
+    const audioUrl = new URL("/qa-embedded-silent.wav", location.href).href;
+    await (await caches.open("dc-podcast-audio-v1")).put(audioUrl, new Response(bytes, { headers: { "Content-Type": "audio/wav" } }));
+    await new Promise<void>((resolve, reject) => {
+      const request = indexedDB.open("dc-podcast-listener-v1", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("episodeState", { keyPath: "episodeId" });
+        request.result.createObjectStore("downloads", { keyPath: "episodeId" });
+        request.result.createObjectStore("preferences");
+      };
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("downloads", "readwrite");
+        tx.objectStore("downloads").put({ episodeId: "qa-embedded", title, audioUrl, downloadedAt: new Date(0).toISOString(), size: bytes.length, status: "complete" });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }, title);
+  await page.reload();
+  await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByLabel("Pod backup link")).toHaveValue("https://dc-podcast-streaming-app-hygu.vercel.app/?view=downloads#saved=qa-embedded");
+  await expect(page.getByText("Offline ready")).toBeVisible();
+  await page.context().setOffline(true);
+  try {
+    await page.getByRole("button", { name: "Play " + title }).click();
+    await expect.poll(() => page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentSrc.startsWith("blob:") && a.duration >= 10 && !a.paused)).toBe(true);
+  } finally { await page.context().setOffline(false); }
+  await page.getByRole("button", { name: "Remove offline download: " + title }).click();
+  await expect(page.getByLabel("Pod backup link")).toHaveCount(0);
+});

@@ -18,6 +18,7 @@ import { sortPlaylistItems } from "@/lib/playlist-order";
 import { useCatalog } from "@/lib/use-catalog";
 import { getOfflinePlaylists, rememberOfflinePlaylist } from "@/lib/listener-store";
 import { availableOfflineTracks, makeOfflinePlaylist, sameOfflinePlaylist, savePlaylistTracks } from "@/lib/offline-playlist";
+import { makeSavedPodLink, readSavedPodLink } from "@/lib/saved-pod-link";
 import type { Episode, OfflinePlaylist, PublicView } from "@/types/podcast";
 
 const navItems = [
@@ -50,6 +51,9 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   const youtube = useYoutubeAvailability(true);
   const [view, setView] = useState<PublicView | { type: "youtube" }>({ type: "home" });
   const [searchText, setSearchText] = useState("");
+  const [restoreIds, setRestoreIds] = useState<string[]>([]);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreNotice, setRestoreNotice] = useState("");
   const youtubeActive = embedded && view.type === "youtube" && !player.playing && !player.loading;
   useEffect(() => {
     // An explicit resume from the Study Desktop Island exits the video view.
@@ -58,7 +62,10 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
     if (embedded || (shortcut !== "search" && shortcut !== "downloads" && shortcut !== "library")) return;
-    const frame = requestAnimationFrame(() => setView({ type: shortcut }));
+    const frame = requestAnimationFrame(() => {
+      setView({ type: shortcut });
+      if (shortcut === "downloads") setRestoreIds(readSavedPodLink(window.location.hash));
+    });
     return () => cancelAnimationFrame(frame);
   }, [embedded]);
 
@@ -67,18 +74,36 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   const [batchNotice, setBatchNotice] = useState<{ id: string; text: string } | null>(null);
 
   useEffect(() => {
-    if (embedded) return;
     let cancelled = false;
     void getOfflinePlaylists().then((items) => {
       if (!cancelled) setOfflinePlaylists((current) => [...current, ...items.filter((item) => !current.some((saved) => saved.id === item.id))]);
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [embedded]);
+  }, []);
+
+  const savedLink = useMemo(() => makeSavedPodLink(player.downloads.map(item => item.episodeId)), [player.downloads]);
+  const restoreEpisodes = useMemo(() => {
+    const ids = new Set(restoreIds);
+    return catalog.episodes.filter(item => ids.has(item.id));
+  }, [catalog.episodes, restoreIds]);
+
+  async function restoreDownloads() {
+    if (restoreBusy) return;
+    setRestoreBusy(true);
+    setRestoreNotice("");
+    let done = 0;
+    try {
+      for (const episode of restoreEpisodes) if (await player.download(episode)) done++;
+      setRestoreNotice(`${done} of ${restoreIds.length} saved episodes available here. Missing or failed episodes can be retried online.`);
+    } finally {
+      setRestoreBusy(false);
+    }
+  }
 
   const downloadIndex = useMemo(() => new Map(player.downloads.map((item) => [item.episodeId, item])), [player.downloads]);
 
   async function downloadPlaylist(playlist: OfflinePlaylist, episodes: Episode[]) {
-    if (embedded || batch || !playlist.tracks.length) return;
+    if (batch || !playlist.tracks.length) return;
     setBatchNotice(null);
     setBatch({ id: playlist.id, done: 0, total: playlist.tracks.length });
     const byId = new Map(episodes.map((episode) => [episode.id, episode]));
@@ -146,7 +171,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
-        <p className="home-playlists-tip">{embedded ? "Online listening · Open Pod separately for offline downloads." : "Download pannitu kealunga bandwidth poirum 🥺"}</p>
+        <p className="home-playlists-tip">{embedded ? "Download episodes to listen offline in Pod." : "Download pannitu kealunga bandwidth poirum 🥺"}</p>
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
@@ -170,6 +195,14 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
   function renderDownloads() {
     const playlists = offlinePlaylists.map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).length })).filter(({ count }) => count > 0);
     return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div>
+      {savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
+        <input aria-label="Pod backup link" readOnly value={savedLink} onFocus={event => event.currentTarget.select()} style={{ width: "100%", minHeight: 44 }} />
+        {!embedded ? <button className="playlist-back" onClick={() => { void navigator.clipboard.writeText(savedLink).then(() => setRestoreNotice("Pod link copied.")).catch(() => setRestoreNotice("Select and copy the link manually.")); }}>Copy Pod backup link</button> : null}
+      </Section> : player.downloads.length ? <p role="status">Too many saved episodes for a single portable URL.</p> : null}
+      {restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
+        <button className="playlist-back" disabled={restoreBusy || !restoreEpisodes.length || loading} onClick={() => void restoreDownloads()}><Download /> {restoreBusy ? "Restoring…" : "Restore offline downloads"}</button>
+      </Section> : null}
+      {restoreNotice ? <p role="status">{restoreNotice}</p> : null}
       {playlists.length ? <Section title="Downloaded playlists"><div className="downloaded-playlists">{playlists.map(({ playlist, count }) => (
         <button key={playlist.id} className="downloaded-playlist" onClick={() => setView({ type: "offlinePlaylist", playlistId: playlist.id })} aria-label={`Open offline playlist ${playlist.title}`}>
           <Download aria-hidden="true" /><span><strong>{playlist.title}</strong><small>{count < playlist.tracks.length ? `${count} of ${playlist.tracks.length} saved` : `${count} episode${count === 1 ? "" : "s"} saved`}</small></span>
@@ -214,7 +247,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
       <button className="playlist-back" onClick={() => setView({ type: "home" })}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
-      {!embedded && offline.tracks.length ? <div className="playlist-download-controls">
+      {offline.tracks.length ? <div className="playlist-download-controls">
         {ready && !activeBatch ? (
           <button className="playlist-back playlist-download is-ready" onClick={() => setView({ type: "offlinePlaylist", playlistId })}><CircleCheck aria-hidden="true" /> Downloaded · Open offline</button>
         ) : (
@@ -226,7 +259,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     </section>;
   }
 
-  const visibleNav = embedded ? navItems.filter(item => item.type !== "downloads") : navItems;
+  const visibleNav = navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
   const content = view.type === "youtube" ? (youtubeActive ? <YoutubePanel remote={embedded} onBack={() => setView({ type: "home" })} /> : null) : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
@@ -234,8 +267,9 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     <div className={player.current && !youtubeActive ? "app-shell has-player" : "app-shell"}>
       <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
       <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
-      <nav className={"mobile-nav" + (youtube.visible && !embedded ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
-      {!youtubeActive && <><MiniPlayer /><NowPlaying embedded={embedded} /></>}
+      <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
+      {!youtubeActive && <><MiniPlayer /><NowPlaying /></>}
     </div>
   );
 }
+

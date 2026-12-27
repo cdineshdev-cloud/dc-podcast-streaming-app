@@ -86,17 +86,17 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     const before = visibilityRequests;
     await page.goto("/embed/study-desktop");
     await expect(nav.getByRole("button", { name: "Home", exact: true })).toBeVisible();
-    await expect(nav.getByRole("button")).toHaveCount(3);
+    await expect(nav.getByRole("button")).toHaveCount(4);
     await expect(nav.getByRole("button", { name: "YouTube", exact: true })).toHaveCount(0);
     await expect.poll(() => visibilityRequests).toBeGreaterThan(before);
     expect(await nav.getByRole("button", { name: "YouTube", exact: true }).count()).toBe(0);
     enabled = true;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(nav.getByRole("button", { name: "YouTube", exact: true })).toBeVisible();
-    await expect(nav.getByRole("button")).toHaveCount(4);
+    await expect(nav.getByRole("button")).toHaveCount(5);
     const childGeometry = await geometry(nav);
     expect(childGeometry.overflow).toBe(false);
-    expect(childGeometry.buttons.map(b => b.name)).toEqual(["Home", "Search", "Library", "YouTube"]);
+    expect(childGeometry.buttons.map(b => b.name)).toEqual(["Home", "Search", "Library", "Downloads", "YouTube"]);
     for (const b of childGeometry.buttons) { expect(b.width).toBeGreaterThanOrEqual(43.9); expect(b.height).toBeGreaterThanOrEqual(43.9); expect(b.fit).toBe(true); expect(b.hit).toBe(true); }
     const childYoutube = nav.getByRole("button", { name: "YouTube", exact: true });
     await (mobile ? childYoutube.tap() : childYoutube.click());
@@ -119,8 +119,9 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     enabled = false;
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(frame).toHaveCount(0); await expect(childInput).toHaveCount(0);
-    await expect(nav.getByRole("button")).toHaveCount(3);
-    console.log("YOUTUBE_NATIVE_MOCKED", JSON.stringify({ width, buttons: g.buttons, iframe: box, childGeometry, childBox, offUnloaded: true, childTabs: 4 }));
+    await expect(nav.getByRole("button")).toHaveCount(4);
+    console.log("YOUTUBE_NATIVE_MOCKED", JSON.stringify({ width, buttons: g.buttons, iframe: box, childGeometry, childBox, offUnloaded: true, childTabs: 5 }));
   }
   expect(external).toEqual([]); expect(errors).toEqual([]);
 });
+

@@ -62,18 +62,19 @@ it("identifies each row action and progress with the actual episode title", () =
   expect(screen.getByRole("progressbar", { name: "Download progress: தமிழ் Other lesson" })).toHaveAttribute("aria-valuenow", "42");
 });
 
-it("preserves embedded online-only restrictions even with stale standalone download data", () => {
+it("shows embedded download controls while matching exact recording identity", () => {
   const state = { ...player(old), downloadProgress: { [latest.id]: 42 }, downloadErrors: { [latest.id]: "Stale download error" } };
   usePlayerMock.mockReturnValue(state);
   const view = render(createElement(EpisodeRow, { episode: latest, queue: [latest, other], embedded: true }));
   expect(screen.getByRole("button", { name: "Play Revised lesson" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Download inside app: Revised lesson" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("progressbar", { name: "Download progress: Revised lesson" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Stale download error")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Download inside app: Revised lesson" })).toBeDisabled();
+  expect(screen.getByRole("progressbar", { name: "Download progress: Revised lesson" })).toHaveAttribute("aria-valuenow", "42");
+  expect(screen.getByText("Stale download error")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Like episode: Revised lesson" }));
   expect(state.react).toHaveBeenCalledWith(latest.id, "like");
   view.rerender(createElement(EpisodeRow, { episode: old, queue: [old], embedded: true }));
   expect(screen.getByRole("button", { name: "Pause Revised lesson" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Remove offline download: Revised lesson" })).not.toBeInTheDocument();
-  expect(screen.queryByText("Offline ready")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Remove offline download: Revised lesson" })).toBeVisible();
+  expect(screen.getByText("Offline ready")).toBeVisible();
 });
+

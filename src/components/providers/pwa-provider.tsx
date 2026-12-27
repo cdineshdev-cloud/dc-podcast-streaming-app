@@ -11,7 +11,7 @@ const OfflineContext = createContext(false);
 
 export function OfflineBanner({ embedded = false }: { embedded?: boolean } = {}) {
   const offline = useContext(OfflineContext);
-  return offline ? <div className="offline-banner" role="status">{embedded ? "Offline · Open Pod separately for saved downloads" : "Offline · Downloads are available"}</div> : null;
+  return offline ? <div className="offline-banner" role="status">{embedded ? "Offline · Open Downloads to play saved episodes" : "Offline · Downloads are available"}</div> : null;
 }
 
 export function PwaProvider({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
@@ -90,3 +90,4 @@ export function InstallPodButton() {
     </dialog>
   </>;
 }
+
