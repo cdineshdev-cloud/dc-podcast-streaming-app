@@ -56,12 +56,12 @@ export function PodcastApp({ embedded = false, initialView = "home" }: { embedde
 
 export function PodcastListener({ catalog, loading, error, embedded = false, initialView = "home" }: ReturnType<typeof useCatalog> & { embedded?: boolean; initialView?: "home" | "youtube" }) {
   const player = usePlayer();
-  const youtube = useYoutubeAvailability(true);
   type View = PublicView | { type: "youtube" };
   const [view, setViewState] = useState<View>({ type: initialView });
   const [activeVideo, setActiveVideo] = useState<YoutubeSelection | null>(null);
   const videoController = useRef<YoutubePanelController>(null);
   const clearVideo = useCallback(() => setActiveVideo(null), []);
+  const youtube = useYoutubeAvailability(true, 20_000, clearVideo);
   useEffect(() => subscribePodAudioIntent(clearVideo), [clearVideo]);
   const setView = useCallback((next: View) => {
     setViewState(next);
@@ -327,7 +327,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   return (
     <div className={player.current || activeVideo ? "app-shell has-player" : "app-shell"}>
       <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo) && <YoutubePanel remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={setActiveVideo} onVideoUnavailable={clearVideo} onBack={() => setView({type:"home"})} />}</div></main>
+      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={setActiveVideo} onVideoUnavailable={clearVideo} onBack={() => setView({type:"home"})} />}</div></main>
       <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
       {activeVideo ? <section className="mini-player youtube-mini" aria-label="Video player"><button className="now-playing-summary" aria-label="Open Now Playing" aria-haspopup="dialog" onClick={() => videoController.current?.open(activeVideo.id)}><span className="youtube-mini-art"><PlaySquare /></span><span><strong>{activeVideo.title}</strong><small>YouTube · Open video</small></span></button><button className="youtube-mini-open" aria-label="Open video player" onClick={() => videoController.current?.open(activeVideo.id)}><PlaySquare /></button><button className="youtube-mini-dismiss" aria-label="Dismiss video" onClick={clearVideo}>×</button></section> : <><MiniPlayer /><NowPlaying /></>}
     </div>

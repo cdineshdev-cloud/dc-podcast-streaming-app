@@ -37,7 +37,7 @@ function result(id: unknown, data: unknown): YoutubeResult | null {
   const publishedAt=typeof info.publishedAt==="string" && Number.isFinite(Date.parse(info.publishedAt))?info.publishedAt:undefined;
   return title ? { id, title, channel, ...(thumbnail ? { thumbnail } : {}), ...(publishedAt?{publishedAt}:{}) } : null;
 }
-async function dataRequest(path: "search" | "videos" | "channels" | "playlistItems", params: Record<string, string>, key: string, limit=12): Promise<Record<string, unknown>[]> {
+async function dataRequest(path: "search" | "videos", params: Record<string, string>, key: string, limit=12): Promise<Record<string, unknown>[]> {
   // Fixed HTTPS API endpoint, no arbitrary URL, no OAuth or user credentials.
   const url = new URL("https://www.googleapis.com/youtube/v3/" + path);
   for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
@@ -87,40 +87,25 @@ export async function checkYoutubeVideo(id: string, key: string) {
 
 
 
-// Verified official creator channels. Use low-quota uploads lists instead of
-// expensive keyword searches or scraping private feeds, then verify metadata.
-const creators = ["UCvOKCA1sZ10NTd2BPGQKmfg", "UCzwCEE_PchiBULMnAJqhGVg", "UCGq-a57w-aPwyi3pW7XLiHw"];
+// Dynamic, non-personalized discovery for Indian learners. Topics are fixed
+// interests, not fixed creator identities. Provider relevance narrows the pool;
+// publishedAfter and real publication timestamps make the feed recent.
 let featuredCache: {expiry:number;results:YoutubeResult[]} | null=null;
 let featuredInFlight: Promise<YoutubeResult[]> | null=null;
-function durationSeconds(value: unknown) {
-  if(typeof value!=="string")return 0;
-  const m=/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value);
-  return m?Number(m[1]??0)*3600+Number(m[2]??0)*60+Number(m[3]??0):0;
-}
 export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]> {
   if(featuredCache && featuredCache.expiry>Date.now())return featuredCache.results;
   if(featuredInFlight)return featuredInFlight;
   consumeBudget("recommendations");
   featuredInFlight=(async()=>{
-    const channels=await dataRequest("channels",{part:"contentDetails",id:creators.join(","),fields:"items(id,contentDetails/relatedPlaylists/uploads)"},key,3);
-    const lists=await Promise.allSettled(creators.map(async id=>{
-      const channel=channels.find(item=>item.id===id);
-      const playlist=object(object(channel?.contentDetails).relatedPlaylists).uploads;
-      if(typeof playlist!=="string"||!/^UU[A-Za-z0-9_-]{22}$/.test(playlist))return [];
-      const items=await dataRequest("playlistItems",{part:"contentDetails",playlistId:playlist,maxResults:"12",fields:"items(contentDetails/videoId)"},key);
-      return items.map(item=>object(item.contentDetails).videoId).filter((id):id is string=>typeof id==="string"&&youtubeVideoId.test(id));
+    const after=new Date(Date.now()-45*24*60*60_000).toISOString();
+    const topics=[{q:"Indian podcast self improvement interview",relevanceLanguage:"en"},{q:"Tamil podcast interview life lessons",relevanceLanguage:"ta"}];
+    const lists=await Promise.allSettled(topics.map(async topic=>{
+      consumeBudget("search");
+      return dataRequest("search",{part:"snippet",type:"video",...topic,regionCode:"IN",order:"relevance",publishedAfter:after,videoDuration:"long",safeSearch:"strict",maxResults:"12",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/publishedAt,snippet/thumbnails/medium/url)"},key);
     }));
-    const ids=[...new Set(lists.flatMap(x=>x.status==="fulfilled"?x.value:[]))].slice(0,36);
-    if(!ids.length)return [];
-    const items=await dataRequest("videos",{part:"snippet,status,contentDetails",id:ids.join(","),fields:"items(id,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url,status/embeddable,status/madeForKids,status/privacyStatus,contentDetails/duration)"},key,36);
-    const grouped=creators.map(channelId=>items.filter(item=>{
-      const info=object(item.snippet), status=object(item.status);
-      return typeof item.id==="string"&&ids.includes(item.id)&&info.channelId===channelId&&status.privacyStatus==="public"&&status.embeddable===true&&status.madeForKids===false&&durationSeconds(object(item.contentDetails).duration)>=600;
-    }).map(item=>result(item.id,item.snippet)).filter((x):x is YoutubeResult=>x!==null).sort((a,b)=>(Date.parse(b.publishedAt??"")||0)-(Date.parse(a.publishedAt??"")||0)).slice(0,4));
-    // Interleave newest videos from each requested creator so one cannot dominate.
-    const results:YoutubeResult[]=[];
-    for(let i=0;i<4;i++)for(const group of grouped)if(group[i])results.push(group[i]);
-    return results;
-  })().then(results=>{featuredCache={expiry:Date.now()+10*60_000,results};return results;}).finally(()=>{featuredInFlight=null;});
+    if(lists.every(list=>list.status==="rejected"))throw new YoutubeRequestError(503,"Recommendations unavailable. Try again later.");
+    const results=lists.flatMap(list=>list.status==="fulfilled"?list.value:[]).map(item=>result(object(item.id).videoId,item.snippet)).filter((x):x is YoutubeResult=>x!==null&&!!x.publishedAt&&Date.parse(x.publishedAt)>=Date.parse(after));
+    return [...new Map(results.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(b.publishedAt!)-Date.parse(a.publishedAt!)).slice(0,12);
+  })().then(results=>{featuredCache={expiry:Date.now()+(results.length?60*60_000:60_000),results};return results;}).finally(()=>{featuredInFlight=null;});
   return featuredInFlight;
 }

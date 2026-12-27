@@ -83,22 +83,25 @@ it("Admin toggle is authorized, origin checked, exact setting only, and public g
 });
 
 
-it("loads and interleaves recent long-form uploads from exactly three verified channels; no keyword search",async()=>{
-  const channels=["UCvOKCA1sZ10NTd2BPGQKmfg","UCzwCEE_PchiBULMnAJqhGVg","UCGq-a57w-aPwyi3pW7XLiHw"];
-  const ids=["synthetic01","synthetic02","synthetic03"];
+it("recommends current India-relevant interviews across dynamic creators, with no pinned channel IDs",async()=>{
+  const dates=[new Date(Date.now()-3600_000).toISOString(),new Date(Date.now()-2*3600_000).toISOString()];
+  const ids=["synthetic01","synthetic02"];
   fetchMock.mockImplementation(async (url:URL)=>{
-    if(url.pathname.endsWith("/channels"))return response({items:channels.map(id=>({id,contentDetails:{relatedPlaylists:{uploads:"UU"+id.slice(2)}}}))});
-    if(url.pathname.endsWith("/playlistItems")){const i=channels.findIndex(id=>"UU"+id.slice(2)===url.searchParams.get("playlistId"));return response({items:[{contentDetails:{videoId:ids[i]}}]});}
-    if(url.pathname.endsWith("/videos"))return response({items:ids.map((id,i)=>({id,snippet:{title:"Latest fixture "+i,channelTitle:"Creator "+i,channelId:channels[i],publishedAt:"2026-12-25T00:00:00Z"},status:{embeddable:true,madeForKids:false,privacyStatus:"public"},contentDetails:{duration:"PT31M"}}))});
-    throw Error("Unexpected endpoint "+url.pathname);
+    expect(url.pathname).toBe("/youtube/v3/search");
+    expect(url.searchParams.get("regionCode")).toBe("IN");
+    expect(url.searchParams.get("videoDuration")).toBe("long");
+    expect(url.searchParams.get("channelId")).toBeNull();
+    expect(Number.isFinite(Date.parse(url.searchParams.get("publishedAfter")!))).toBe(true);
+    const i=url.searchParams.get("relevanceLanguage")==="en"?0:1;
+    return response({items:[{id:{videoId:ids[i]},snippet:{title:"Recent learning interview "+i,channelTitle:"Dynamic creator "+i,publishedAt:dates[i]}},{id:{videoId:"synthetic03"},snippet:{title:"Old upload",channelTitle:"Old",publishedAt:"2008-01-01T00:00:00Z"}}]});
   });
   const first=await POST(request({action:"recommendations",query:"featured"}));
   const data=await first.json();
   expect(first.status).toBe(200);
   expect(data.results.map((item:{id:string})=>item.id)).toEqual(ids);
-  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   expect((await POST(request({action:"recommendations",query:"featured"}))).status).toBe(200);
-  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   expect((await POST(request({action:"recommendations",query:"arbitrary"}))).status).toBe(400);
 });
 it("short videos use official duration filter, not a separate scrape",async()=>{

@@ -1,32 +1,44 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { YoutubeAvailability } from "@/lib/youtube-link";
 const unavailable: YoutubeAvailability = { visible: false, available: false };
-export function useYoutubeAvailability(enabled: boolean, interval = 120_000, onUnavailable?: () => void) {
-  const [status, setStatus] = useState<YoutubeAvailability>(unavailable);
+const initial: YoutubeAvailability = { ...unavailable, checking: true };
+export function useYoutubeAvailability(enabled: boolean, interval = 20_000, onUnavailable?: () => void) {
+  const [status, setStatus] = useState<YoutubeAvailability>(initial);
+  const refreshRef = useRef<() => void>(()=>{});
+  const refresh = useCallback(()=>refreshRef.current(),[]);
   useEffect(() => {
     if (!enabled) return;
     let alive = true, controller: AbortController | null = null;
-    const check = async () => {
-      if (document.visibilityState !== "visible") return;
+    const check = async (force=false) => {
+      if (document.visibilityState !== "visible" || (controller && !force)) return;
       controller?.abort();
       const current = new AbortController();
       controller = current;
-      const timeout = window.setTimeout(() => current.abort(), 8000);
+      const timeout = window.setTimeout(() => current.abort(), 18_000);
+      const interrupted=()=>{
+        if(!alive||controller!==current)return;
+        onUnavailable?.();
+        // Preserve a known visible tab on temporary transport errors, but
+        // stop and disallow playback until the server confirms access again.
+        setStatus(previous=>({visible:previous.visible,available:false,checking:false,connectionError:true}));
+      };
       try {
-        const response = await fetch("/api/youtube", { cache: "no-store", signal: current.signal, credentials: "omit" });
-        const value = await response.json();
-        if (alive && controller === current) {
-          if (!response.ok || value.visible !== true || value.available !== true) onUnavailable?.();
-          setStatus(response.ok && value.visible === true ? { visible: true, available: value.available === true, ...(typeof value.contact === "string" ? { contact: value.contact } : {}) } : unavailable);
-        }
-      } catch { if (alive && controller === current) { onUnavailable?.(); setStatus(unavailable); } }
-      finally { window.clearTimeout(timeout); }
+        const response=await fetch("/api/youtube",{cache:"no-store",signal:current.signal,credentials:"omit"});
+        const value=await response.json();
+        if(!alive||controller!==current)return;
+        if(!response.ok||typeof value.visible!=="boolean"||typeof value.available!=="boolean"){interrupted();return;}
+        if(!value.visible||!value.available)onUnavailable?.();
+        setStatus(value.visible?{visible:true,available:value.available,checking:false,...(typeof value.contact==="string"?{contact:value.contact}:{})}:{...unavailable,checking:false});
+      }catch{interrupted();}
+      finally{window.clearTimeout(timeout);if(controller===current)controller=null;}
     };
-    const timer = window.setInterval(() => void check(), interval);
-    document.addEventListener("visibilitychange", check);
+    refreshRef.current=()=>{setStatus(previous=>({...previous,checking:true}));void check(true);};
+    const checkVisible=()=>{if(document.visibilityState==="visible")void check(true);};
+    const timer=window.setInterval(()=>void check(),interval);
+    document.addEventListener("visibilitychange",checkVisible);
     void check();
-    return () => { alive = false; controller?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
-  }, [enabled, interval, onUnavailable]);
-  return enabled ? status : unavailable;
+    return()=>{alive=false;controller?.abort();refreshRef.current=()=>{};window.clearInterval(timer);document.removeEventListener("visibilitychange",checkVisible);};
+  },[enabled,interval,onUnavailable]);
+  return {...(enabled?status:unavailable),refresh};
 }

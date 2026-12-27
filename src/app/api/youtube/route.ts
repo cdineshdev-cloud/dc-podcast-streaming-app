@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const visible = await readYoutubeVisibility(), config = visible ? youtubeConfig() : null;
     return json({ visible, available: Boolean(config), ...(config ? { contact: config.contact } : {}) });
-  } catch { return json({ visible: false, available: false }); }
+  } catch { return json({ visible: false, available: false }, 503); }
 }
 async function smallJson(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();

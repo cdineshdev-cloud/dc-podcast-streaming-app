@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { YoutubeTab } from "@/components/public/youtube-tab";
+import { YoutubeTab, YoutubePanel } from "@/components/public/youtube-tab";
 import { PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, rememberYoutubePosition, youtubeResumePosition, youtubeThumbnail, type YoutubeAvailability } from "@/lib/youtube-link";
 const state = vi.hoisted(() => ({ payload: { visible: true, available: false } as YoutubeAvailability }));
 vi.mock("@/components/public/youtube-availability", () => ({ useYoutubeAvailability: () => state.payload }));
@@ -137,9 +137,9 @@ it("accepts only exact official thumbnails for the matching video", () => {
 });
 
 
-it("curates Indian learning creators and stores bounded tab-only positions by video ID", () => {
+it("curates dynamic learning interests and stores bounded tab-only positions by video ID", () => {
   expect(PODCAST_DISCOVERY_QUERY.length).toBeLessThanOrEqual(100);
-  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Gopinath", "Raj Shamani", "Diary of a CEO", "Study skills", "Lifestyle"]));
+  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Interviews", "Mindset", "Habits", "Study skills", "Lifestyle"]));
   rememberYoutubePosition("resumeId001", 37);
   rememberYoutubePosition("resumeId002", 12);
   expect(youtubeResumePosition("resumeId001")).toBe(37);
@@ -149,3 +149,22 @@ it("curates Indian learning creators and stores bounded tab-only positions by vi
   expect(youtubeResumePosition("resumeId001")).toBe(37);
 });
 
+
+it("shows loading rather than disabled and reuses a supplied available status",()=>{
+  const retry=vi.fn();
+  const view=render(<YoutubePanel availability={{visible:false,available:false,checking:true}}/>);
+  expect(screen.getByText("Connecting to YouTube…")).toBeVisible();
+  expect(screen.queryByText("Admin has turned off YouTube.")).toBeNull();
+  view.rerender(<YoutubePanel availability={{visible:false,available:false,checking:false,connectionError:true,refresh:retry}}/>);
+  fireEvent.click(screen.getByRole("button",{name:"Retry"}));
+  expect(retry).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Something went wrong/)).toBeVisible();
+  view.rerender(<YoutubePanel availability={{visible:false,available:false,checking:false}}/>);
+  expect(screen.getByText("Admin has turned off YouTube.")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Retry"})).toBeNull();
+  view.rerender(<YoutubePanel availability={{visible:true,available:false,checking:false,refresh:retry}}/>);
+  expect(screen.getByText(/Something went wrong/)).toBeVisible();
+  expect(screen.getByRole("button",{name:"Retry"})).toBeEnabled();
+  view.rerender(<YoutubePanel availability={{visible:true,available:true,checking:false,refresh:retry}}/>);
+  expect(screen.getByLabelText("Search YouTube")).toBeEnabled();
+});

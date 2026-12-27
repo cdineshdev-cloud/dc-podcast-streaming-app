@@ -22,7 +22,7 @@ export function parseYoutubeVideo(value: string): string | null {
 }
 export const youtubeWatchUrl = (id: string) => youtubeVideoId.test(id) ? "https://www.youtube.com/watch?v=" + id : null;
 export type YoutubeResult = { id: string; title: string; channel: string; thumbnail?: string; publishedAt?: string };
-export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string };
+export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string; checking?: boolean; connectionError?: boolean; refresh?: () => void };
 
 
 // Only provider thumbnail metadata for this exact video, never arbitrary URLs.
@@ -36,14 +36,15 @@ export function youtubeThumbnail(value: unknown, id: string): string | undefined
 }
 export const PODCAST_DISCOVERY_QUERY = "featured";
 export const PODCAST_TOPICS = [
-  { label: "Gopinath", query: "Gopinath Tamil podcast life lessons" },
-  { label: "Raj Shamani", query: "Raj Shamani Figuring Out podcast habits learning" },
-  { label: "Diary of a CEO", query: "The Diary Of A CEO podcast habits mindset" },
+  { label: "Interviews", query: "Indian podcast interviews" },
+  { label: "Mindset", query: "Indian podcast growth mindset" },
+  { label: "Habits", query: "Indian podcast daily habits" },
   { label: "Study skills", query: "Indian Tamil English podcast study skills learning focus" },
   { label: "Lifestyle", query: "Indian podcast healthy lifestyle daily habits" },
   { label: "Personal finance", query: "Indian personal finance podcast money habits" },
   { label: "Career", query: "Indian career growth podcast skills" },
   { label: "Tamil podcasts", query: "Tamil personal development podcast" },
+  { label: "Hindi podcasts", query: "Hindi personal development podcast India" },
   { label: "English podcasts", query: "English personal development podcasts India" },
   { label: "Technology", query: "Indian technology podcast learning" },
 ];

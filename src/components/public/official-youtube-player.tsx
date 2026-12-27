@@ -28,7 +28,7 @@ function loadApi():Promise<Api>{
  return apiPromise;
 }
 const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[]});
-type Props={id:string;title:string;resumeSeconds:number;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
+type Props={id:string;title:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
@@ -38,7 +38,7 @@ export function OfficialYoutubePlayer(props:Props){
  useEffect(()=>{
   const host=container.current;if(!host)return;
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
-  let lastSaved=-1, observedPlayback=false;
+  let lastSaved=-1, observedPlayback=false, fullyVisible=false, autoplayAttempted=false;
   const frame=document.createElement("iframe");frame.title=props.title;
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
   if(props.resumeSeconds>=1)url.searchParams.set("start",String(Math.floor(props.resumeSeconds)));
@@ -65,7 +65,12 @@ export function OfficialYoutubePlayer(props:Props){
     if(p.remote)setVideoRemote(visible()?{state:next,command:c=>commandRef.current(c)}:null);
    }catch{/* Native iframe controls remain available. */}
   };
-  const observer=new IntersectionObserver(([entry])=>{frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;if(!frameVisible&&document.fullscreenElement!==frame){try{player?.pauseVideo();}catch{}if(props.remote)setVideoRemote(null);}else report();},{threshold:[.5]});observer.observe(frame);
+  const tryVisibleAutoplay=()=>{
+   if(!props.playWhenVisible||autoplayAttempted||!connected||!player||!fullyVisible||!visible())return;
+   autoplayAttempted=true;
+   try{player.playVideo();}catch{setNotice("Tap Play to start the video.");}
+  };
+  const observer=new IntersectionObserver(([entry])=>{frameVisible=entry.isIntersecting&&entry.intersectionRatio>=.5;fullyVisible=entry.isIntersecting&&entry.intersectionRatio>=.99;if(!frameVisible&&document.fullscreenElement!==frame){try{player?.pauseVideo();}catch{}if(props.remote)setVideoRemote(null);}else{tryVisibleAutoplay();report();}},{threshold:[.5,.99]});observer.observe(frame);
   commandRef.current=c=>{
    if(!connected||!player||!visible())return;
    try{
@@ -81,7 +86,7 @@ export function OfficialYoutubePlayer(props:Props){
    report();
   };
   void loadApi().then(YT=>{if(disposed)return;player=new YT.Player(frame,{events:{
-   onReady:event=>{if(disposed)return;player=event.target;api.current=player;connected=true;setReady(true);report();timer=window.setInterval(report,500);},
+   onReady:event=>{if(disposed)return;player=event.target;api.current=player;connected=true;setReady(true);tryVisibleAutoplay();report();timer=window.setInterval(report,500);},
    onStateChange:report,onPlaybackRateChange:report,
    onError:()=>{failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
    onAutoplayBlocked:()=>{setNotice("Tap Play in the official video player to start.");report();}
@@ -96,7 +101,7 @@ export function OfficialYoutubePlayer(props:Props){
   };
   const unregister=registerYoutubeStop(stop);
   return()=>{unregister();stop();};
- },[props.id,props.title,props.remote,props.resumeSeconds]);
+ },[props.id,props.title,props.remote,props.resumeSeconds,props.playWhenVisible]);
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
  const format=(seconds:number)=>{const value=Math.max(0,Math.floor(seconds));return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");};
  const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
