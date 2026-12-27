@@ -56,3 +56,22 @@ it("restores only explicitly selected published Pod catalog IDs from a portable 
   await waitFor(() => expect(download).toHaveBeenCalledExactlyOnceWith(episode));
   expect(await screen.findByText("1 of 2 saved episodes available here. Missing or failed episodes can be retried online.")).toBeInTheDocument();
 });
+
+
+it("keeps the selected root tab and restores it with browser Back from a real playlist view",async()=>{
+ const list={id:"qa",podcastId:podcast.id,title:"Synthetic learning playlist",description:"Fixture",accent:"#be1848",episodeCount:1,order:1,status:"published" as const};
+ const catalog:Catalog={...filled,playlists:[list]};
+ render(<PodcastListener catalog={catalog} loading={false} error=""/>);
+ fireEvent.click(screen.getByRole("button",{name:"Open "+list.title}));
+ expect(screen.getByRole("heading",{name:list.title})).toBeVisible();
+ expect(screen.getAllByRole("button",{name:/^Home$/}).every(b=>b.getAttribute("aria-current")==="page")).toBe(true);
+ window.history.back();
+ await waitFor(()=>expect(screen.getByRole("heading",{name:/^Playlists$/})).toBeVisible());
+ fireEvent.click(screen.getAllByRole("button",{name:/^Search$/})[0]);
+ fireEvent.change(screen.getByRole("textbox",{name:"Search podcasts and episodes"}),{target:{value:list.title}});
+ fireEvent.click(screen.getByRole("button",{name:"Open "+list.title}));
+ expect(screen.getByRole("heading",{name:list.title})).toBeVisible();
+ expect(screen.getAllByRole("button",{name:/^Search$/}).every(b=>b.getAttribute("aria-current")==="page")).toBe(true);
+ window.history.back();
+ await waitFor(()=>expect(screen.getByRole("textbox",{name:"Search podcasts and episodes"})).toBeVisible());
+});

@@ -17,7 +17,7 @@ test("a listener can search published titles and recover from an empty result", 
   await input.fill("pod-qa-no-such-title-2026");
   await expect(page.getByRole("heading", { name: "No matching episodes" })).toBeVisible();
   await input.clear();
-  await expect(page.getByRole("heading", { name: "Search everything" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Search Pod playlists & episodes" })).toBeVisible();
 });
 
 test("Now Playing scrubs offline, closes by keyboard and fits the listener viewport", async ({ page }, testInfo) => {
@@ -199,4 +199,5 @@ test("embedded Pod plays cached synthetic episode offline and exports a portable
   await page.getByRole("button", { name: "Remove offline download: " + title }).click();
   await expect(page.getByLabel("Pod backup link")).toHaveCount(0);
 });
+
 

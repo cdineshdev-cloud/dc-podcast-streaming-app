@@ -47,7 +47,7 @@ test("public navigation glass contains every selected control and retains access
  test.setTimeout(180_000);
  const mobile=testInfo.project.name==="mobile-chromium",origin=new URL(baseURL!).origin;
  // Never make real audio, provider, catalog, API or auth requests.
- await page.route("**/*",r=>{const req=r.request(),u=new URL(req.url());return u.origin===origin&&!u.pathname.startsWith("/api/")&&req.resourceType()!=="media"?r.continue():r.abort()});
+ await page.route("**/*",r=>{const req=r.request(),u=new URL(req.url());if(u.origin===origin&&u.pathname==="/api/youtube"&&req.method()==="GET")return r.fulfill({json:{visible:false,available:false}});return u.origin===origin&&!u.pathname.startsWith("/api/")&&req.resourceType()!=="media"?r.continue():r.abort()});
  await page.emulateMedia({colorScheme:"light",reducedMotion:"reduce",forcedColors:"none"});await page.goto("/");
  await expect(page.getByRole("heading",{name:"Playlists",exact:true})).toBeVisible();
  const nav=page.getByRole("navigation",{name:mobile?"Mobile navigation":"Main navigation",exact:true});await expect(nav).toBeVisible();
@@ -94,3 +94,4 @@ test("public navigation glass contains every selected control and retains access
   for(const theme of themes){await pickTheme(page,theme);await verify(theme,1280,false);}
  }
 });
+

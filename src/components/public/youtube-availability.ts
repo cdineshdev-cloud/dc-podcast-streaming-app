@@ -10,6 +10,7 @@ export function useYoutubeAvailability(enabled: boolean, interval = 20_000, onUn
   useEffect(() => {
     if (!enabled) return;
     let alive = true, controller: AbortController | null = null;
+    let lastVisible:boolean|undefined;
     const check = async (force=false) => {
       if (document.visibilityState !== "visible" || (controller && !force)) return;
       controller?.abort();
@@ -21,13 +22,14 @@ export function useYoutubeAvailability(enabled: boolean, interval = 20_000, onUn
         onUnavailable?.();
         // Preserve a known visible tab on temporary transport errors, but
         // stop and disallow playback until the server confirms access again.
-        setStatus(previous=>({visible:previous.visible,available:false,checking:false,connectionError:true}));
+        setStatus({visible:lastVisible??true,available:false,checking:false,connectionError:true});
       };
       try {
         const response=await fetch("/api/youtube",{cache:"no-store",signal:current.signal,credentials:"omit"});
         const value=await response.json();
         if(!alive||controller!==current)return;
         if(!response.ok||typeof value.visible!=="boolean"||typeof value.available!=="boolean"){interrupted();return;}
+        lastVisible=value.visible;
         if(!value.visible||!value.available)onUnavailable?.();
         setStatus(value.visible?{visible:true,available:value.available,checking:false,...(typeof value.contact==="string"?{contact:value.contact}:{})}:{...unavailable,checking:false});
       }catch{interrupted();}
@@ -42,3 +44,4 @@ export function useYoutubeAvailability(enabled: boolean, interval = 20_000, onUn
   },[enabled,interval,onUnavailable]);
   return {...(enabled?status:unavailable),refresh};
 }
+

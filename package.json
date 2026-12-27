@@ -19,11 +19,15 @@
     "check": "npm run lint && npm run typecheck && npm run test && npm run build",
     "build:workers": "opennextjs-cloudflare build",
     "preview:workers": "opennextjs-cloudflare preview",
-    "deploy:workers": "opennextjs-cloudflare deploy"
+    "deploy:workers": "opennextjs-cloudflare deploy",
+    "prebuild": "node scripts/prepare-youtube-encoder.mjs",
+    "predev": "node scripts/prepare-youtube-encoder.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.984.0",
     "@aws-sdk/s3-request-presigner": "3.984.0",
+    "@ffmpeg/core": "0.13.0",
+    "@ffmpeg/ffmpeg": "0.13.0",
     "@opennextjs/cloudflare": "1.21.2",
     "cloudinary": "^2.12.0",
     "clsx": "^2.1.1",

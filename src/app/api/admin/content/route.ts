@@ -78,7 +78,19 @@ export async function POST(request: Request) {
       const changes: Record<string, unknown> = { ...validated };
       if (parsed.entity === "episode") {
         const prior = parsed.action === "update" ? (await ref.get()).data() : undefined;
-        if ("b2AudioKey" in validated && validated.b2AudioKey) {
+        if ("youtubeVideoId" in validated && validated.youtubeVideoId) {
+          if (prior?.youtubeVideoId !== validated.youtubeVideoId || validated.status === "published" && prior?.status !== "published") {
+            const {checkYoutubeVideo,youtubeConfig} = await import("@/lib/youtube-data");
+            const config = youtubeConfig();
+            if (!config) return adminJson({ error: "YouTube is not configured. Keep the uploaded ID and complete setup before saving." }, 409);
+            const video = await checkYoutubeVideo(validated.youtubeVideoId, config.key).catch(() => null);
+            if (!video?.approved || !video.unlisted) return adminJson({ error: "YouTube has not confirmed an embeddable Unlisted video yet. Wait for processing and retry Save; do not re-upload." }, 409);
+          }
+          changes.audioUrl = "";
+          changes.cloudinaryPublicId = "";
+          if (prior?.b2AudioKey) changes.b2AudioKey = FieldValue.delete();
+        } else if ("b2AudioKey" in validated && validated.b2AudioKey) {
+          if (prior?.youtubeVideoId) changes.youtubeVideoId = FieldValue.delete();
           const key = validated.b2AudioKey;
           if (prior?.b2AudioKey !== key) {
             const stored = await checkB2Audio(key);
@@ -87,7 +99,10 @@ export async function POST(request: Request) {
           }
           changes.audioUrl = b2AudioPath(ref.id, key);
           changes.cloudinaryPublicId = "";
-        } else if (prior?.b2AudioKey) changes.b2AudioKey = FieldValue.delete();
+        } else {
+          if (prior?.b2AudioKey) changes.b2AudioKey = FieldValue.delete();
+          if (prior?.youtubeVideoId) changes.youtubeVideoId = FieldValue.delete();
+        }
       }
       const payload = { ...changes, updatedAt: FieldValue.serverTimestamp(), ...(parsed.action === "create" ? { createdAt: FieldValue.serverTimestamp() } : {}) };
       const batch = firestore.batch();
@@ -138,3 +153,4 @@ export async function PATCH(request: Request) {
     return adminJson({ error: unauthorized ? "Unauthorized" : "Couldn't save the playlist order." }, unauthorized ? 401 : 503);
   }
 }
+

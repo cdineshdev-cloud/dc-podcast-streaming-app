@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
+import { podThemeColors } from "@/lib/pod-themes";
 
 // Android uses these install-time colors before the selected page theme loads.
-const splashColor = "#176b46";
+const splashColor = podThemeColors.dark;
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -24,6 +25,8 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Search", short_name: "Search", url: "/?view=search", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" }] },
       { name: "Downloads", short_name: "Downloads", url: "/?view=downloads", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" }] },
+      { name: "YouTube", short_name: "YouTube", url: "/youtube", icons: [{ src: "/icons/icon-192.png?v=2", sizes: "192x192", type: "image/png" }] },
     ],
   };
 }
+

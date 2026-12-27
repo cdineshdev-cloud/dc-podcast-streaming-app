@@ -9,7 +9,7 @@ test("Pod serves installable standalone metadata and correctly sized branded ico
   const manifest = await response.json();
   expect(manifest).toMatchObject({ name: "Pod", id: "/", scope: "/", start_url: "/", display: "standalone" });
   expect(manifest).not.toHaveProperty("orientation");
-  expect(manifest.background_color).toBe("#176b46");
+  expect(manifest.background_color).toBe("#090c0a");
   expect(manifest.theme_color).toBe(manifest.background_color);
   expect(manifest.icons).toEqual(expect.arrayContaining([expect.objectContaining({ sizes: "512x512", purpose: "maskable" })]));
   const sizes = [...manifest.icons, { src: "/icons/apple-touch-icon.png?v=2", sizes: "180x180" }];
@@ -78,3 +78,4 @@ test("home screen Search and Downloads shortcuts open the named screen", async (
   await page.reload();
   await expect(page.getByRole("heading", { name: "Downloads", exact: true })).toBeVisible();
 });
+

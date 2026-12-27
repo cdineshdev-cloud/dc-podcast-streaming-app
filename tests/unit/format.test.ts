@@ -10,3 +10,11 @@ describe("formatTime", () => {
 describe("formatBytes", () => {
   it("uses readable units", () => expect(formatBytes(1_048_576)).toBe("1.0 MB"));
 });
+
+
+it("renders duplicate numbered or Markdown episode descriptions without exposing markup",async()=>{
+  const {displayEpisodeDescription}=await import("@/lib/format");
+  expect(displayEpisodeDescription("Ikigai (生き甲斐)","1. Ikigai (生き甲斐)")).toBe("");
+  expect(displayEpisodeDescription("Kaizen","**Kaizen**")).toBe("");
+  expect(displayEpisodeDescription("Kaizen","Learn **small habits** today")).toBe("Learn small habits today");
+});

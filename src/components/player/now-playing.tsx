@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { ChevronDown, Clock3, Download, ListMusic, Pause, Play, Repeat2, RotateCcw, RotateCw, SkipBack, SkipForward, ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { SPEEDS, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
-import { formatTime } from "@/lib/format";
+import { displayEpisodeDescription, formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
 import { displayRemainingTime, queueNavigation } from "./playback-controls";
 
@@ -30,9 +30,10 @@ export function NowPlaying() {
     player.toggleExpanded();
   }
   const reaction = player.states[player.current.id]?.reaction;
+  const description=displayEpisodeDescription(player.current.title,player.current.description);
   const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id && item.audioUrl === player.current?.audioUrl);
   return (
-    <dialog ref={dialogRef} className="now-playing pod-audio-now" data-playing={player.playing} aria-label="Now Playing" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
+    <dialog ref={dialogRef} className="now-playing pod-audio-now" data-playing={player.playing} aria-label="Now Playing" aria-modal="true" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
       <header>
         <button onClick={closePlayer} aria-label="Close Now Playing"><ChevronDown /></button>
         <span>Now Playing</span>
@@ -40,7 +41,7 @@ export function NowPlaying() {
       </header>
       <div className="now-playing-body">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
-        <div className="now-playing-copy"><h2>{player.current.title}</h2>{player.current.description.trim() !== player.current.title.trim() ? <span>{player.current.description}</span> : null}</div>
+        <div className="now-playing-copy"><h2>{player.current.title}</h2>{description ? <span>{description}</span> : null}</div>
         {player.playbackError ? <p className="episode-download-error" role="status">{player.playbackError}</p> : null}
         <div className="full-progress">
           <p className="player-buffer-status" role="status">{player.loading && !player.playbackError ? "Buffering…" : ""}</p>
@@ -49,9 +50,9 @@ export function NowPlaying() {
         </div>
         <div className="full-controls">
           <button onClick={() => { if (canPrevious) void player.previous(); }} aria-label="Previous episode" aria-disabled={!canPrevious || undefined}><SkipBack /></button>
-          <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /></button>
+          <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds"><RotateCcw /><small aria-hidden="true">10</small></button>
           <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>{playRequested ? <Pause /> : <Play />}</button>
-          <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /></button>
+          <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /><small aria-hidden="true">10</small></button>
           <button onClick={() => { if (canNext) void player.next(); }} aria-label="Next episode" aria-disabled={!canNext || undefined}><SkipForward /></button>
         </div>
         <div className="now-playing-tools">
@@ -63,12 +64,13 @@ export function NowPlaying() {
         {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">
           <label>Speed<select value={player.speed} onChange={(event) => player.setSpeed(Number(event.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value}x</option>)}</select></label>
-          <label><Clock3 /> Sleep timer<select value={player.sleepTimer ?? ""} onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+          <label><Clock3 /> Sleep<select aria-label="Sleep timer" value={player.sleepTimer ?? ""} onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
         </div>
       </div>
     </dialog>
   );
 }
+
 
 
 

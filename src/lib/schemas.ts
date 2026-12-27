@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { audioKeyPattern } from "./b2-audio-format";
+import { youtubeVideoId } from "./youtube-link";
 
 const status = z.enum(["draft", "published"]);
 const safeText = z.string().trim().min(1).max(500);
@@ -25,10 +26,10 @@ export const playlistSchema = z.object({
 
 export const episodeSchema = z.object({
   podcastId: safeId, playlistId: safeId, title: safeText.max(180), description: safeText,
-  audioUrl: z.url().or(z.string().regex(/^\/api\/audio\/[a-zA-Z0-9_-]{1,120}(?:\?v=[0-9a-f-]{36})?$/)), b2AudioKey: z.string().regex(audioKeyPattern).optional(), cloudinaryPublicId: z.string().trim().max(300).optional(), coverUrl: z.url().optional().or(z.literal("")),
+  youtubeVideoId: z.string().regex(youtubeVideoId).optional(), audioUrl: z.literal("").or(z.url()).or(z.string().regex(/^\/api\/audio\/[a-zA-Z0-9_-]{1,120}(?:\?v=[0-9a-f-]{36})?$/)), b2AudioKey: z.string().regex(audioKeyPattern).optional(), cloudinaryPublicId: z.string().trim().max(300).optional(), coverUrl: z.url().optional().or(z.literal("")),
   duration: z.number().nonnegative(), fileSize: z.number().int().nonnegative().optional(), format: z.string().max(20).optional(),
   episodeNumber: z.number().int().positive(), order: z.number().int().min(0).max(10000), publishedAt: z.iso.datetime(), status,
-}).refine((episode) => !!episode.b2AudioKey === episode.audioUrl.startsWith("/api/audio/"), { message: "Audio source is invalid.", path: ["audioUrl"] });
+}).refine((episode) => episode.youtubeVideoId ? !episode.audioUrl && !episode.b2AudioKey && !episode.cloudinaryPublicId : !!episode.audioUrl && !!episode.b2AudioKey === episode.audioUrl.startsWith("/api/audio/") && !/^(https?:\/\/)(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)(?:[/:?]|$)/i.test(episode.audioUrl), { message: "Media source is invalid.", path: ["audioUrl"] });
 
 export const entitySchemas = { category: categorySchema, podcast: podcastSchema, playlist: playlistSchema, episode: episodeSchema } as const;
 export type EntityType = keyof typeof entitySchemas;
@@ -39,3 +40,4 @@ export const contentRequestSchema = z.object({
   id: safeId.optional(),
   data: z.record(z.string(), z.unknown()).optional(),
 });
+

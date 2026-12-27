@@ -3,7 +3,7 @@ import type { DownloadRecord, Episode, OfflinePlaylist } from "@/types/podcast";
 export function makeOfflinePlaylist(playlist: { id: string; title: string }, episodes: readonly Episode[]): OfflinePlaylist {
   const tracks = new Map<string, OfflinePlaylist["tracks"][number]>();
   for (const episode of episodes) {
-    if (episode.status !== "published" || !episode.audioUrl || tracks.has(episode.id)) continue;
+    if (episode.status !== "published" || episode.youtubeVideoId || !episode.audioUrl || tracks.has(episode.id)) continue;
     const { id, title, audioUrl, duration } = episode;
     tracks.set(id, { id, title, audioUrl, duration });
   }
@@ -35,3 +35,4 @@ export async function savePlaylistTracks(
   }
   return { complete, total: playlist.tracks.length };
 }
+

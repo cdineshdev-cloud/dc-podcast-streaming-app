@@ -38,9 +38,11 @@ export interface Episode {
   id: string;
   podcastId: string;
   playlistId: string;
+  playlistTitle?: string; // listener presentation only
   title: string;
   description: string;
   audioUrl: string;
+  youtubeVideoId?: string;
   cloudinaryPublicId?: string;
   b2AudioKey?: string;
   coverUrl?: string;
@@ -93,3 +95,4 @@ export type PublicView =
   | { type: "offlinePlaylist"; playlistId: string }
   | { type: "podcast"; podcastId: string }
   | { type: "playlist"; playlistId: string };
+

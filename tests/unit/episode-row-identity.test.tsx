@@ -80,3 +80,17 @@ it("shows embedded download controls while matching exact recording identity", (
 });
 
 
+
+it("routes YouTube catalog video only to the visible official player, not audio or downloads",()=>{
+  const state=usePlayerMock();
+  // Include the normal fixture player fields so the row renders without any provider traffic.
+  const player={...state,current:null,states:{},downloads:[],downloadProgress:{},downloadErrors:{},playEpisode:vi.fn(),react:vi.fn(),download:vi.fn()};
+  usePlayerMock.mockReturnValue(player);
+  const video={...latest,audioUrl:"",youtubeVideoId:"synthetic01"};
+  const onYoutube=vi.fn();
+  render(createElement(EpisodeRow,{episode:video,queue:[video],onYoutube,youtubeAvailable:true}));
+  fireEvent.click(screen.getByRole("button",{name:"Play Revised lesson"}));
+  expect(onYoutube).toHaveBeenCalledWith(video);
+  expect(player.playEpisode).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button",{name:/Download inside app/})).toBeNull();
+});

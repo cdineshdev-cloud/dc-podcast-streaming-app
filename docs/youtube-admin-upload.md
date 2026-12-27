@@ -1,0 +1,20 @@
+# YouTube Unlisted uploads in Pod Admin
+The app uses the official YouTube Data API and existing Firebase Google account sign-in. It never extracts or stores YouTube audio, suppresses YouTube ads or hides the player. YouTube entries are separate online catalog videos with a video ID, never a raw audio URL or a Pod offline download.
+
+## Owner setup
+1. Sign into your own channel at https://www.youtube.com/verify and verify your number if needed for videos longer than 15 minutes. Confirm the account actually owns the target channel.
+2. In Google Cloud Console, choose the Firebase project used by Pod Admin. Ensure **YouTube Data API v3** is enabled for the OAuth project's Google account. Existing Pod's server-side metadata API key and privacy contact remain in place. There is no new key requirement if these are already configured.
+3. If the Google OAuth consent screen is in testing mode, add the approved Admin Google account as a test user and complete any Google consent requirements. Do not bypass warnings or change the Firebase authentication allowlist. Never paste secrets or OAuth tokens into chat.
+4. In Pod Admin, Add Episode → select playlist and title → Audio storage → **YouTube (Unlisted video)** → **Connect YouTube**. Approve the specific YouTube upload permission using the same Admin Google account. OAuth access stays in session memory only. Reconnect if expired; browsing/listening viewers need no Pod or Google login for otherwise unrestricted Unlisted videos.
+5. Select your own audio/video file. Optional cover image; audio conversion otherwise generates a Pod headphone cover. Confirm you have rights to upload and it is not made for kids. Anyone with an Unlisted link can see it. Do not upload private or sensitive content. Select Draft or Published in Pod, then Create Episode.
+6. Keep the page open and wait while audio becomes a 720p MP4 on-device, then uploads directly to Google, and Pod checks that the video is embeddable, unlisted, and processed. Retry Save if Google processing is pending; the form retains the uploaded ID and does not upload again. If the upload was interrupted, use the same form to resume. Check YouTube Studio if outcome is uncertain before discarding a draft; removing the Pod row never deletes the original video.
+7. Play from the playlist in Pod's official visible YouTube player. YouTube player restrictions, ads and internet access still apply; no offline download or hidden/background audio.
+ 
+## Free-plan boundaries
+No server-side media transcoding or new media storage service. The browser handles audio up to 150 MiB, direct video up to 1 GiB; large jobs depend on available device memory, CPU and network. If browser conversion fails use a prepared MP4 or YouTube Studio. YouTube account standards and project/channel quotas apply, including verification for long videos. Default Video Uploads API quota is 100/day per project at the time of implementation; individual channels can have lower limits. See [official API docs](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) and [long uploads](https://support.google.com/youtube/answer/71673).
+
+## Encoder
+The locally running lazy-loaded FFmpeg WebAssembly packages are pinned to @ffmpeg/ffmpeg and @ffmpeg/core 0.13.0. The core npm package declares GPL-2.0-or-later; the wrapper is MIT. See https://github.com/ffmpegwasm/ffmpeg.wasm and https://ffmpegwasm.netlify.app/docs/faq/ for the upstream sources and component licenses. Build copies package-supplied license notices to the encoder directory. It is never loaded until the Admin chooses to convert locally.
+
+## Acceptance evidence
+Synthetic browser WAV → MP4 conversion checks both video (H.264 1280×720) and AAC audio tracks and exact duration using ffprobe. Unit tests cover explicit consent, upload session host validation, resumable status/byte offsets, avoiding duplicate upload after processing rejection and separate offline behavior. CI and owner-authorized live upload must be verified separately. Physical low-memory mobile device and long real-world conversion are not assumed passed.
