@@ -231,7 +231,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     void request(shortMode?"shorts":"search",search);
   };
   return <section className={"content-section youtube-panel"+(!showDiscovery?" youtube-panel-hidden":"")}>
-    {showDiscovery && (!status.visible ? <><p role="status">{status.checking?"Connecting to YouTube…":status.connectionError?"Can’t connect to YouTube right now. Check the connection.":"YouTube is disabled or unavailable."}</p>{status.connectionError&&<button className="playlist-back" disabled={status.checking} onClick={()=>status.refresh?.()}>Retry</button>}<button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
+    {showDiscovery && (!status.visible ? <><p role="status">{status.checking?"Connecting to YouTube…":status.connectionError?"Something went wrong. Check your connection and retry.":"Admin has turned off YouTube."}</p>{status.connectionError&&<button className="playlist-back" disabled={status.checking} onClick={()=>status.refresh?.()}>Retry</button>}<button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
       <div className="youtube-discovery-header">
         <div className="youtube-search-area" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggesting(false); }}>
           <form className="youtube-form youtube-search-form" onSubmit={event => { event.preventDefault(); submitSearch(query); }}>
@@ -249,7 +249,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
         <button type="button" ref={linkTrigger} className="youtube-icon-button youtube-link-trigger" aria-label="Open video link" title="Open video link" onClick={() => setLinkOpen(true)}><Link2 size={22} aria-hidden="true" /></button>
       </div>
 
-      {!status.available && <p role="status">{status.checking?"Checking YouTube connection…":status.connectionError?"YouTube connection interrupted. Try again.":"YouTube search and embedded playback are not configured. You can still open a video link on YouTube."}{status.connectionError&&<button disabled={status.checking} onClick={()=>status.refresh?.()}>Retry</button>}</p>}
+      {!status.available && <p role="status">{status.checking?"Connecting to YouTube…":"Something went wrong. YouTube is temporarily unavailable."}{!status.checking&&<button onClick={()=>status.refresh?.()}>Retry</button>}</p>}
       {linkOpen && <dialog className="youtube-link-dialog" ref={dialogRef} aria-labelledby="youtube-link-title" onCancel={event => { event.preventDefault(); closeLink(); }}>
         <div className="youtube-dialog-heading"><h2 id="youtube-link-title">Open video link</h2><button type="button" className="youtube-icon-button" aria-label="Close link dialog" onClick={closeLink}><X size={21} /></button></div>
         <form className="youtube-form" onSubmit={event => { event.preventDefault(); if (parsedLink && status.available && !busy) { closeLink(); void request("lookup", parsedLink); } }}>

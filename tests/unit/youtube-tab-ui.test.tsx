@@ -154,10 +154,17 @@ it("shows loading rather than disabled and reuses a supplied available status",(
   const retry=vi.fn();
   const view=render(<YoutubePanel availability={{visible:false,available:false,checking:true}}/>);
   expect(screen.getByText("Connecting to YouTube…")).toBeVisible();
-  expect(screen.queryByText("YouTube is disabled or unavailable.")).toBeNull();
+  expect(screen.queryByText("Admin has turned off YouTube.")).toBeNull();
   view.rerender(<YoutubePanel availability={{visible:false,available:false,checking:false,connectionError:true,refresh:retry}}/>);
   fireEvent.click(screen.getByRole("button",{name:"Retry"}));
   expect(retry).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Something went wrong/)).toBeVisible();
+  view.rerender(<YoutubePanel availability={{visible:false,available:false,checking:false}}/>);
+  expect(screen.getByText("Admin has turned off YouTube.")).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Retry"})).toBeNull();
+  view.rerender(<YoutubePanel availability={{visible:true,available:false,checking:false,refresh:retry}}/>);
+  expect(screen.getByText(/Something went wrong/)).toBeVisible();
+  expect(screen.getByRole("button",{name:"Retry"})).toBeEnabled();
   view.rerender(<YoutubePanel availability={{visible:true,available:true,checking:false,refresh:retry}}/>);
   expect(screen.getByLabelText("Search YouTube")).toBeEnabled();
 });
