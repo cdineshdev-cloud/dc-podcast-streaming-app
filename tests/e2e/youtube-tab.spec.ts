@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
+import { PODCAST_DISCOVERY_QUERY } from "../../src/lib/youtube-link";
 
 test.use({ serviceWorkers: "block" });
 const syntheticId = "synthetic01", nextId="synthetic02";
@@ -24,13 +25,13 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     if (u.origin === origin && u.pathname === "/api/youtube") {
       if (r.method() === "GET") { visibilityRequests++; return route.fulfill({ json: { visible: enabled, available: enabled, contact: "privacy@example.invalid" } }); }
       const payload=r.postDataJSON();
-      if(payload.action==="search" && payload.query==="podcast interviews learning") return route.fulfill({json:{results:[{id:syntheticId,title:"Recommended podcast fixture",channel:"Fixture"}]}});
+      if(payload.action==="search" && payload.query===PODCAST_DISCOVERY_QUERY) return route.fulfill({json:{results:[{id:syntheticId,title:"Recommended podcast fixture",channel:"Fixture"}]}});
       metadataRequests++;
       if(payload.action==="search"){expect(payload.query).toBe("synthetic fixtures");return route.fulfill({json:{results:[{id:syntheticId,title:"Synthetic video fixture",channel:"Fixture"},{id:nextId,title:"Synthetic next fixture",channel:"Fixture"}]}});}
       expect(payload.action).toBe("lookup");expect([syntheticId,nextId]).toContain(payload.id);
       return route.fulfill({ json: { id: payload.id, title: payload.id===syntheticId?"Synthetic video fixture":"Synthetic next fixture", approved: true } });
     }
-    if(u.origin==="https://www.youtube.com"&&u.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.rate=1;this.time=0;this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return this.time}getDuration(){return 100}getPlaybackRate(){return this.rate}getAvailablePlaybackRates(){return [0.5,1,1.5,2]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(n){this.time=n}setPlaybackRate(n){this.rate=n;this.events.onPlaybackRateChange()}destroy(){}}}`});
+    if(u.origin==="https://www.youtube.com"&&u.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.rate=1;this.time=Number(new URL(frame.src).searchParams.get("start")||0);this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return this.time}getDuration(){return 100}getPlaybackRate(){return this.rate}getAvailablePlaybackRates(){return [0.5,1,1.5,2]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(n){this.time=n}setPlaybackRate(n){this.rate=n;this.events.onPlaybackRateChange()}destroy(){}}}`});
     if (u.origin === "https://www.youtube.com" && [syntheticId,nextId].some(id=>u.pathname==="/embed/"+id)) {
       iframeRequests++;
       // Respond locally: never contact YouTube or request any video/audio bytes.
@@ -43,6 +44,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     enabled = true; metadataRequests = 0; iframeRequests = 0;
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
+    await page.evaluate(() => sessionStorage.removeItem("pod:youtube-session-positions:v1"));
     const nav = page.getByRole("navigation", { name: mobile ? "Mobile navigation" : "Main navigation", exact: true });
     const youtube = nav.getByRole("button", { name: "YouTube", exact: true });
     await expect(youtube).toBeVisible(); await page.evaluate(() => document.fonts.ready);
@@ -76,6 +78,16 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
     const controls=page.getByRole("group",{name:"YouTube playback controls"});await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeEnabled();await controls.getByRole("button",{name:"Play",exact:true}).click();await expect(controls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();await controls.getByRole("button",{name:"Pause",exact:true}).click();await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeVisible();await controls.getByLabel("YouTube playback speed").selectOption("1.5");await expect(controls.getByLabel("YouTube playback speed")).toHaveValue("1.5");
     await expect(frame).toHaveAttribute("allowfullscreen","");
+    await expect(page.getByRole("dialog", {name:"YouTube Now Playing"})).toBeVisible();
+    await controls.getByRole("button",{name:"Forward 10 seconds",exact:true}).click();
+    await expect(page.getByLabel("Seek YouTube playback")).toHaveValue("10");
+    await page.getByRole("button",{name:"Close player",exact:true}).click();
+    await expect(frame).toHaveCount(0);
+    await page.getByRole("button",{name:"Watch Recommended podcast fixture (result 1)"}).click();
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveAttribute("src", new RegExp("[&?]start=10(?:&|$)"));
+    await expect(page.getByRole("group",{name:"YouTube playback controls"}).getByRole("button",{name:"Play",exact:true})).toBeEnabled();
+    await expect(page.getByLabel("Seek YouTube playback")).toHaveValue("10");
     const full=controls.getByRole("button",{name:"Full screen",exact:true});await expect(full).toBeVisible();
     if(await page.evaluate(()=>document.fullscreenEnabled)){await full.click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.tagName)).toBe("IFRAME");await page.evaluate(()=>document.exitFullscreen());await expect.poll(()=>page.evaluate(()=>document.fullscreenElement!==null)).toBe(false);await expect(frame).toBeVisible();}
     const box = await frame.boundingBox(); expect(box?.width).toBeGreaterThanOrEqual(200); expect(box?.height).toBeGreaterThanOrEqual(200);
@@ -131,5 +143,6 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
   }
   expect(external).toEqual([]); expect(errors).toEqual([]);
 });
+
 
 

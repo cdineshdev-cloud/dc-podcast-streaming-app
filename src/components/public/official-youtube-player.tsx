@@ -1,4 +1,6 @@
 "use client";
+import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize } from "lucide-react";
+import { rememberYoutubePosition } from "@/lib/youtube-link";
 import { useEffect, useRef, useState } from "react";
 import { makeStudyDesktopPodState, type StudyDesktopPlayerCommand, type StudyDesktopVideoState } from "@/lib/study-desktop-embed";
 import { setVideoRemote } from "@/lib/youtube-remote";
@@ -25,7 +27,7 @@ function loadApi():Promise<Api>{
  return apiPromise;
 }
 const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[]});
-type Props={id:string;title:string;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
+type Props={id:string;title:string;resumeSeconds:number;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
@@ -35,18 +37,30 @@ export function OfficialYoutubePlayer(props:Props){
  useEffect(()=>{
   const host=container.current;if(!host)return;
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
+  let lastSaved=-1, observedPlayback=false;
   const frame=document.createElement("iframe");frame.title=props.title;
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
+  if(props.resumeSeconds>=1)url.searchParams.set("start",String(Math.floor(props.resumeSeconds)));
   frame.src=url.href;frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");frame.setAttribute("allow","autoplay; encrypted-media; fullscreen");frame.setAttribute("allowfullscreen","");
   host.append(frame);
   const visible=()=>!disposed&&(frameVisible||document.fullscreenElement===frame)&&document.visibilityState==="visible"&&frame.isConnected&&frame.getBoundingClientRect().width>=200&&frame.getBoundingClientRect().height>=200;
+  const savePosition=()=>{
+   if(!connected||!player)return;
+   try {
+    const time=player.getCurrentTime(), raw=player.getPlayerState();
+    if(raw===1||time>0)observedPlayback=true;
+    if(!observedPlayback||!Number.isFinite(time)||time<0)return;
+    const second=raw===0?0:Math.floor(time);
+    if(second!==lastSaved){rememberYoutubePosition(props.id,second);lastSaved=second;}
+   }catch{/* Player can disappear during page shutdown. */}
+  };
   const report=()=>{
    if(disposed||!connected||!player)return;
    try{
     const p=latest.current, raw=player.getPlayerState(), duration=player.getDuration(), rate=player.getPlaybackRate();
     const rates=[...new Set(player.getAvailablePlaybackRates().filter(n=>Number.isFinite(n)&&n>=.25&&n<=4))].sort((a,b)=>a-b).slice(0,16);
     const next:StudyDesktopVideoState={...makeStudyDesktopPodState({current:{id:p.id,title:p.title},queue:[],playing:raw===1,loading:raw===3,failed,currentTime:player.getCurrentTime(),duration}),type:"study-desktop-pod-video-state",canPrevious:p.canPrevious,canNext:p.canNext,rate:Number.isFinite(rate)&&rate>=.25&&rate<=4?rate:1,rates};
-    setState(next);
+    savePosition();setState(next);
     if(p.remote)setVideoRemote(visible()?{state:next,command:c=>commandRef.current(c)}:null);
    }catch{/* Native iframe controls remain available. */}
   };
@@ -71,14 +85,24 @@ export function OfficialYoutubePlayer(props:Props){
    onError:()=>{failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
    onAutoplayBlocked:()=>{setNotice("Tap Play in the official video player to start.");report();}
   }});}).catch(()=>{if(!disposed)setNotice("Use the controls in the official YouTube player.");});
-  return()=>{disposed=true;observer.disconnect();window.clearInterval(timer);commandRef.current=()=>{};api.current=null;if(props.remote)setVideoRemote(null);try{player?.destroy();}catch{}frame.remove();};
- },[props.id,props.title,props.remote]);
+  return()=>{savePosition();disposed=true;try{player?.pauseVideo();}catch{}observer.disconnect();window.clearInterval(timer);commandRef.current=()=>{};api.current=null;if(props.remote)setVideoRemote(null);try{player?.destroy();}catch{}frame.remove();};
+ },[props.id,props.title,props.remote,props.resumeSeconds]);
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
- return <><div className="youtube-official-frame" ref={container}/><div className="youtube-result-actions" role="group" aria-label="YouTube playback controls">
- <button disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}>Previous</button>
- <button disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?"Pause":"Play"}</button>
- <button disabled={!ready||!props.canNext} onClick={()=>send("next")}>Next</button>
- <button type="button" aria-pressed={fullscreen} onClick={()=>void toggleFullscreen()}>{fullscreen?"Exit full screen":"Full screen"}</button>
+ const format=(seconds:number)=>{const value=Math.max(0,Math.floor(seconds));return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");};
+ const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
+ return <><div className="youtube-official-frame" ref={container}/>
+ <div className="youtube-now-copy"><h2>{props.title}</h2><span>YouTube video</span></div>
+ {ready&&state.canSeek&&state.durationSeconds!==null&&<div className="youtube-progress"><input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/><div><span>{format(state.elapsedSeconds)}</span><span>−{format(Math.max(0,state.durationSeconds-state.elapsedSeconds))}</span></div></div>}
+ <div className="youtube-player-controls" role="group" aria-label="YouTube playback controls">
+ <div className="youtube-transport">
+ <button aria-label="Previous" title="Previous video" disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}><SkipBack /></button>
+ <button aria-label="Rewind 10 seconds" title="Rewind 10 seconds" disabled={!ready||!state.canSeek} onClick={()=>seekBy(-10)}><RotateCcw /></button>
+ <button className="youtube-primary-play" aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause />:<Play />}</button>
+ <button aria-label="Forward 10 seconds" title="Forward 10 seconds" disabled={!ready||!state.canSeek} onClick={()=>seekBy(10)}><RotateCw /></button>
+ <button aria-label="Next" title="Next video" disabled={!ready||!props.canNext} onClick={()=>send("next")}><SkipForward /></button>
+ </div>
+ <div className="youtube-player-options">
  {ready&&state.rates.length>0&&<label>Speed <select aria-label="YouTube playback speed" value={state.rate} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"speed",rate:Number(e.target.value)})}>{state.rates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label>}
- </div>{ready&&state.canSeek&&state.durationSeconds!==null&&<label>Seek <input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/></label>}{notice&&<p role="status">{notice}</p>}</>;
+ <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
+ </div></div>{notice&&<p role="status">{notice}</p>}</>;
 }

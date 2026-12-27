@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { YoutubeTab } from "@/components/public/youtube-tab";
-import { PODCAST_DISCOVERY_QUERY, youtubeThumbnail, type YoutubeAvailability } from "@/lib/youtube-link";
+import { PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, rememberYoutubePosition, youtubeResumePosition, youtubeThumbnail, type YoutubeAvailability } from "@/lib/youtube-link";
 const state = vi.hoisted(() => ({ payload: { visible: true, available: false } as YoutubeAvailability }));
 vi.mock("@/components/public/youtube-availability", () => ({ useYoutubeAvailability: () => state.payload }));
 vi.mock("@/components/public/theme-picker", () => ({ ThemePicker: () => null }));
@@ -62,6 +62,7 @@ it("explicit metadata approval is required for an official no-autoplay visible i
   await screen.findByText("Embedded playback is unavailable for this video.");
   expect(rendered.container.querySelector("iframe")).toBeNull();
   fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Close player" }));
   openLink();
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await waitFor(() => expect(rendered.container.querySelector("iframe")).not.toBeNull());
@@ -130,4 +131,17 @@ it("loads a real recommendation card and offers quota-free local suggestions", a
 it("accepts only exact official thumbnails for the matching video", () => {
   expect(youtubeThumbnail("https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg", synthetic)).toBeTruthy();
   for (const value of ["https://example.com/vi/" + synthetic + "/mqdefault.jpg", "https://i.ytimg.com/vi/synthetic02/mqdefault.jpg", "https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg?x=1", "http://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg"]) expect(youtubeThumbnail(value, synthetic)).toBeUndefined();
+});
+
+
+it("curates Indian learning creators and stores bounded tab-only positions by video ID", () => {
+  expect(PODCAST_DISCOVERY_QUERY.length).toBeLessThanOrEqual(100);
+  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Gopinath", "Raj Shamani", "Diary of a CEO", "Study skills", "Lifestyle"]));
+  rememberYoutubePosition("resumeId001", 37);
+  rememberYoutubePosition("resumeId002", 12);
+  expect(youtubeResumePosition("resumeId001")).toBe(37);
+  expect(youtubeResumePosition("resumeId002")).toBe(12);
+  expect(youtubeResumePosition("resumeId003")).toBe(0);
+  rememberYoutubePosition("resumeId001", Number.NaN);
+  expect(youtubeResumePosition("resumeId001")).toBe(37);
 });

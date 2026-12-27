@@ -3,9 +3,9 @@ import "./pod-listener.css";
 import "./youtube-tab.css";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Headphones, Home, Library, Search, PlaySquare, Link2, X } from "lucide-react";
+import { ArrowLeft, Download, Headphones, Home, Library, Search, PlaySquare, Link2, X, ChevronDown, ExternalLink } from "lucide-react";
 import { ThemePicker } from "./theme-picker";
-import { parseYoutubeVideo, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, type YoutubeResult } from "@/lib/youtube-link";
+import { parseYoutubeVideo, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, youtubeResumePosition, type YoutubeResult } from "@/lib/youtube-link";
 import { useYoutubeAvailability } from "./youtube-availability";
 import { OfficialYoutubePlayer } from "./official-youtube-player";
 import { setVideoPanelActive } from "@/lib/youtube-remote";
@@ -28,7 +28,7 @@ async function youtubeRequest(body: unknown, signal: AbortSignal) {
   if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "YouTube is unavailable.");
   return data;
 }
-const topics = ["Tamil podcasts", "English podcasts", "Personal finance", "Technology", "Learning", "Interviews", "Productivity", "Music", "News"];
+const topics = PODCAST_TOPICS.map(topic => topic.label);
 function readResults(data: unknown): YoutubeResult[] {
   if (!data || typeof data !== "object" || !("results" in data) || !Array.isArray(data.results)) return [];
   const seen = new Set<string>();
@@ -42,13 +42,14 @@ function readResults(data: unknown): YoutubeResult[] {
   }).slice(0, 12);
 }
 export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { onBack?: () => void; onVisibilityChange?: (visible: boolean) => void; remote?: boolean } = {}) {
-  const [query, setQuery] = useState(""), [link, setLink] = useState(""), [results, setResults] = useState<YoutubeResult[]>([]), [selected, setSelected] = useState<{ id: string; title: string; approved: boolean } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
+  const [query, setQuery] = useState(""), [link, setLink] = useState(""), [results, setResults] = useState<YoutubeResult[]>([]), [selected, setSelected] = useState<{ id: string; title: string; approved: boolean; resumeSeconds: number } | null>(null), [busy, setBusy] = useState(false), [message, setMessage] = useState("");
   const [visible, setVisible] = useState(true);
   const [feed, setFeed] = useState<YoutubeResult[]>([]), [feedError, setFeedError] = useState("");
   const [feedBusy, setFeedBusy] = useState(false), [searched, setSearched] = useState(false);
   const [suggesting, setSuggesting] = useState(false), [linkOpen, setLinkOpen] = useState(false);
   const feedPending = useRef<AbortController | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const playerDialog = useRef<HTMLDialogElement>(null);
   const linkTrigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<AbortController | null>(null);
   const frameBox = useRef<HTMLDivElement>(null);
@@ -60,7 +61,8 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
     feedPending.current?.abort();
     setActiveAllowed(false);
   }, []);
-  const status = useYoutubeAvailability(true, 15_000, stopVideo);
+  const disableVideo = useCallback(() => { stopVideo(); setSelected(null); }, [stopVideo]);
+  const status = useYoutubeAvailability(true, 15_000, disableVideo);
   useEffect(() => { onVisibilityChange?.(status.visible); }, [status.visible, onVisibilityChange]);
   const loadFeed = useCallback(async () => {
     feedPending.current?.abort();
@@ -104,24 +106,34 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
     return () => { pending.current?.abort(); document.removeEventListener("visibilitychange", check); window.removeEventListener("pagehide", leave); };
   }, [stopVideo]);
   useEffect(() => {
+    if (!selected || !status.visible || !playerDialog.current) return;
+    const dialog = playerDialog.current;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+  }, [selected, status.visible]);
+  const closePlayer = () => {
+    if (playerDialog.current?.open && typeof playerDialog.current.close === "function") playerDialog.current.close();
+    setSelected(null); setActiveAllowed(false); setInView(false); setLargeEnough(false);
+  };
+  useEffect(() => {
     if (!frameBox.current || !selected?.approved) return;
     const box = frameBox.current;
     const isFullscreen=()=>!!document.fullscreenElement&&box.contains(document.fullscreenElement);
     const size = () => { if(isFullscreen()){setLargeEnough(true);return;}const r = box.getBoundingClientRect(); setLargeEnough(r.width >= 200 && r.height >= 200); if (r.width < 200 || r.height < 200) stopVideo(); };
     const observer = new ResizeObserver(size); observer.observe(box); size();
-    let entered = false;
     const intersection = new IntersectionObserver(([entry]) => {
       const show = isFullscreen() || (entry.isIntersecting && entry.intersectionRatio >= .5);
-      setInView(show);
-      if (entered && !show) stopVideo();
-      if (show) entered = true;
+      if (show) setInView(true);
     }, { threshold: [.5] });
     intersection.observe(box);
-    box.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    // The modal owns scroll position; the actual iframe pauses when scrolled out of view.
     return () => { observer.disconnect(); intersection.disconnect(); };
 
   }, [selected, stopVideo]);
   async function request(action: "search" | "lookup", value: string) {
+    if (action === "lookup" && selected?.id === value && activeAllowed && inView) return;
     pending.current?.abort();
     const controller = new AbortController(); pending.current = controller;
     let timedOut = false;
@@ -136,12 +148,12 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
         setResults(found);
         if (!found.length) setMessage("No YouTube videos matched this search.");
       } else {
-        setSelected({ id: value, title: typeof data.title === "string" ? data.title : "YouTube video", approved: data.id === value && data.approved === true });
+        setSelected({ id: value, title: typeof data.title === "string" ? data.title : "YouTube video", approved: data.id === value && data.approved === true, resumeSeconds: youtubeResumePosition(value) });
         setActiveAllowed(data.id === value && data.approved === true);
       }
     } catch (error) {
       if (!controller.signal.aborted || (timedOut && pending.current === controller && document.visibilityState === "visible")) {
-        if (action === "lookup") setSelected({ id: value, title: "YouTube video", approved: false });
+        if (action === "lookup") setSelected({ id: value, title: "YouTube video", approved: false, resumeSeconds: youtubeResumePosition(value) });
         setMessage(timedOut ? "YouTube request timed out. Try again or open a video on YouTube." : error instanceof Error ? error.message : "YouTube is unavailable.");
       }
     } finally {
@@ -177,7 +189,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
         </div>
         <button type="button" ref={linkTrigger} className="youtube-icon-button youtube-link-trigger" aria-label="Open video link" title="Open video link" onClick={() => setLinkOpen(true)}><Link2 size={22} aria-hidden="true" /></button>
       </div>
-      <div className="youtube-source-row"><a className="youtube-attribution" href="https://www.youtube.com/" target="_blank" rel="noopener"><Image src="/youtube-icon-red-20.svg" alt="" width={29} height={20} unoptimized /> YouTube content source</a><span>Watch online</span></div>
+
       {!status.available && <p role="status">YouTube search and embedded playback are not configured. You can still open a video link on YouTube.</p>}
       {linkOpen && <dialog className="youtube-link-dialog" ref={dialogRef} aria-labelledby="youtube-link-title" onCancel={event => { event.preventDefault(); closeLink(); }}>
         <div className="youtube-dialog-heading"><h2 id="youtube-link-title">Open video link</h2><button type="button" className="youtube-icon-button" aria-label="Close link dialog" onClick={closeLink}><X size={21} /></button></div>
@@ -189,20 +201,26 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
         </form>
       </dialog>}
       {busy && <p role="status">Checking YouTube…</p>}{message && <p role="status">{message}</p>}
-      {selected && <section className="youtube-selected" aria-label="Selected YouTube video"><h2>{selected.title}</h2>{selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <OfficialYoutubePlayer key={selected.id} id={selected.id} title={selected.title} remote={remote} canPrevious={selectedIndex > 0} canNext={selectedIndex >= 0 && selectedIndex < cards.length - 1} onAdjacent={adjacent} /> : <p>Video paused or player area unavailable. Check again to watch.</p>}</div>}{!selected.approved && <p>Embedded playback is unavailable for this video.</p>}<div className="youtube-result-actions"><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener">Open on YouTube</a>{selected.approved && !frame && <button onClick={() => void request("lookup", selected.id)} disabled={busy}>Check and watch again</button>}<button onClick={() => { setSelected(null); setActiveAllowed(false); }}>Close player</button></div></section>}
-      <div className="youtube-topics" aria-label="Explore topics">{topics.map(topic => <button key={topic} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic)}>{topic}</button>)}</div>
+      {selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label="YouTube Now Playing" onCancel={event => { event.preventDefault(); closePlayer(); }}>
+        <header className="youtube-now-header"><button className="youtube-icon-button" aria-label="Close player" title="Back to videos" onClick={closePlayer}><ChevronDown size={24} /></button><strong>Now Playing</strong><a className="youtube-icon-button" href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener" aria-label="Open on YouTube" title="Open on YouTube"><ExternalLink size={20}/></a></header>
+        <div className="youtube-now-body">
+          {selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <OfficialYoutubePlayer key={selected.id} id={selected.id} title={selected.title} resumeSeconds={selected.resumeSeconds} remote={remote} canPrevious={selectedIndex > 0} canNext={selectedIndex >= 0 && selectedIndex < cards.length - 1} onAdjacent={adjacent} /> : <div className="youtube-player-placeholder"><p>Video paused or player area unavailable.</p><button onClick={() => void request("lookup", selected.id)} disabled={busy}>Check and watch again</button></div>}</div>}
+          {!selected.approved && <div className="youtube-unavailable"><h2>{selected.title}</h2><p>Embedded playback is unavailable for this video.</p><a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener">Open on YouTube</a></div>}
+        </div>
+      </dialog>}
+      <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic.query)}>{topic.label}</button>)}</div>
       <section aria-label={searched ? "YouTube search results" : "Podcast recommendations"} className="youtube-results">
-        <div className="youtube-results-heading"><h2>{searched ? "YouTube results" : "Recommended podcasts"}</h2>{searched && <button type="button" disabled={busy} onClick={() => { setSearched(false); setQuery(""); setSuggesting(false); setMessage(""); }}>See recommendations</button>}</div>
-        {!searched && <><small>Explore podcast interviews and learning videos from YouTube.</small>{feedBusy && <p role="status">Loading recommendations…</p>}{feedError && <p role="status">{feedError} <button disabled={feedBusy || !status.available} onClick={() => void loadFeed()}>Retry</button></p>}{!feedBusy && !feedError && status.available && !feed.length && <p>No recommendations yet. Try a topic above.</p>}</>}
+        <div className="youtube-results-heading"><h2>{searched ? "Search results" : "Discover podcasts"}</h2><a className="youtube-source-credit" href="https://www.youtube.com/" target="_blank" rel="noopener" aria-label="Content from YouTube"><Image src="/youtube-icon-red-20.svg" alt="" width={22} height={16} unoptimized /><span>YouTube</span></a>{searched && <button type="button" disabled={busy} onClick={() => { setSearched(false); setQuery(""); setSuggesting(false); setMessage(""); }}>See recommendations</button>}</div>
+        {!searched && <><small>Handpicked topics for Tamil and Indian learners: mindset, study and lifestyle.</small>{feedBusy && <p role="status">Loading recommendations…</p>}{feedError && <p role="status">{feedError} <button disabled={feedBusy || !status.available} onClick={() => void loadFeed()}>Retry</button></p>}{!feedBusy && !feedError && status.available && !feed.length && <p>No recommendations yet. Try a topic above.</p>}</>}
         <div className="youtube-card-grid">{cards.map((item, index) => <article key={item.id}>
           <button type="button" className="youtube-card-watch" aria-label={"Watch " + item.title + " (result " + (index + 1) + ")"} disabled={busy || !status.available} onClick={() => void request("lookup", item.id)}>
             <span className="youtube-thumbnail">{item.thumbnail ? <Image src={item.thumbnail} alt="" width={320} height={180} loading="lazy" unoptimized /> : <PlaySquare aria-hidden="true" size={38} />}</span>
             <span className="youtube-card-copy"><strong>{item.title}</strong><small>{item.channel} · YouTube</small></span>
           </button>
-          <a className="youtube-card-source" aria-label={"Open on YouTube: " + item.title + " (result " + (index + 1) + ")"} href={youtubeWatchUrl(item.id)!} target="_blank" rel="noopener">Open on YouTube</a>
+
         </article>)}</div>
       </section>
-      <details className="youtube-privacy"><summary>YouTube privacy and terms</summary><p>Pod requests a non-personalized podcast recommendation query on opening this tab. When you submit Search or Watch, Pod sends only the search words or video ID to the YouTube Data API. Suggestions are generated locally, not YouTube autocomplete. Video thumbnails come from YouTube. Results are kept in memory temporarily, not saved to your learning library, account or downloads. Pod does not collect your YouTube credentials. The official player receives your browser referrer and may collect playback and device data. By using this feature you agree to YouTube&apos;s terms. Pod audio and downloads stay separate.</p><p><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>{status.contact && <> · <a href={"mailto:" + status.contact}>Privacy contact</a></>}</p></details>
+      <details className="youtube-privacy"><summary>YouTube privacy and terms</summary><p>Pod requests a non-personalized podcast recommendation query on opening this tab. When you submit Search or Watch, Pod sends only the search words or video ID to the YouTube Data API. Suggestions are generated locally, not YouTube autocomplete. Video thumbnails come from YouTube. Results are kept in memory temporarily. Your current tab remembers up to 30 video positions so reopening resumes near the previous position; they are not saved to your learning library, account or downloads. Pod does not collect your YouTube credentials. The official player receives your browser referrer and may collect playback and device data. By using this feature you agree to YouTube&apos;s terms. Pod audio and downloads stay separate.</p><p><a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>{status.contact && <> · <a href={"mailto:" + status.contact}>Privacy contact</a></>}</p></details>
     </>}
   </section>;
 }
@@ -215,4 +233,5 @@ export function YoutubeTab() {
     </main><YoutubeNavigation mobile visible={visible} />
   </div>;
 }
+
 

@@ -31,4 +31,39 @@ export function youtubeThumbnail(value: unknown, id: string): string | undefined
       && new RegExp("^/vi(?:_webp)?/" + id + "/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(?:jpg|webp)$").test(url.pathname)) return url.href;
   } catch { /* invalid metadata */ }
 }
-export const PODCAST_DISCOVERY_QUERY = "podcast interviews learning";
+export const PODCAST_DISCOVERY_QUERY = "Neeya Naana Gopinath podcast|Raj Shamani Figuring Out|Diary of a CEO podcast habits";
+export const PODCAST_TOPICS = [
+  { label: "Gopinath", query: "Gopinath Tamil podcast life lessons" },
+  { label: "Raj Shamani", query: "Raj Shamani Figuring Out podcast habits learning" },
+  { label: "Diary of a CEO", query: "The Diary Of A CEO podcast habits mindset" },
+  { label: "Study skills", query: "Indian Tamil English podcast study skills learning focus" },
+  { label: "Lifestyle", query: "Indian podcast healthy lifestyle daily habits" },
+  { label: "Personal finance", query: "Indian personal finance podcast money habits" },
+  { label: "Career", query: "Indian career growth podcast skills" },
+  { label: "Tamil podcasts", query: "Tamil personal development podcast" },
+  { label: "English podcasts", query: "English personal development podcasts India" },
+  { label: "Technology", query: "Indian technology podcast learning" },
+];
+const positionKey = "pod:youtube-session-positions:v1";
+const memory = new Map<string, number>();
+export function youtubeResumePosition(id: string): number {
+  if (!youtubeVideoId.test(id)) return 0;
+  if (memory.has(id)) return memory.get(id) ?? 0;
+  try {
+    const value = JSON.parse(sessionStorage.getItem(positionKey) ?? "{}")[id];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 864000) return value;
+  } catch { /* session storage may be disabled */ }
+  return 0;
+}
+export function rememberYoutubePosition(id: string, seconds: number) {
+  if (!youtubeVideoId.test(id) || !Number.isFinite(seconds) || seconds < 0 || seconds > 864000) return;
+  memory.delete(id); memory.set(id, seconds);
+  while (memory.size > 30) memory.delete(memory.keys().next().value!);
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(positionKey) ?? "{}");
+    const entries = stored && typeof stored === "object" ? Object.entries(stored).filter(([key, value]) => youtubeVideoId.test(key) && typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 864000 && key !== id) : [];
+    sessionStorage.setItem(positionKey, JSON.stringify(Object.fromEntries([...entries.slice(-29), [id, seconds]])));
+  } catch { /* in-memory fallback */ }
+}
+
+
