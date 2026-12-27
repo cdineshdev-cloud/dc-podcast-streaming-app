@@ -300,6 +300,14 @@ test("browser Back and dialog cancel keep the visible video playing; Enter submi
   await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
   await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
   await expect(page).toHaveURL(origin+"/youtube");
+  for(let cycle=0;cycle<3;cycle++){
+    await dock.getByRole("button",{name:"Open Now Playing"}).click();
+    await expect(player.locator("iframe")).toHaveAttribute("data-back-instance","same");
+    await player.getByRole("button",{name:"Minimize player"}).click();
+    await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
+    await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+    await expect(page.locator("iframe")).toHaveCount(1);
+  }
   await dock.getByRole("button",{name:"Close player",exact:true}).click();
   await expect(dock).toHaveCount(0);
   await expect(page.getByRole("region",{name:"Video player"})).toHaveCount(0);
@@ -346,6 +354,13 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   expect(card!.width).toBeGreaterThanOrEqual(dialogBounds!.width-2);
   expect(card!.width/card!.height).toBeCloseTo(16/9,1);
   await iframe.evaluate(el=>el.setAttribute("data-watch-pinned","original"));
+  // Actual IntersectionObserver transition within a visible document:
+  // the iframe must pause while offscreen and resume once fully visible.
+  await player.locator(".youtube-official-frame").evaluate(el=>{(el as HTMLElement).style.transform="translateY(-2000px)";});
+  await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
+  await player.locator(".youtube-official-frame").evaluate(el=>{(el as HTMLElement).style.transform="";});
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await expect(iframe).toHaveAttribute("data-watch-pinned","original");
   await player.locator(".youtube-now-body").evaluate(el=>el.scrollTop=el.scrollHeight);
   await expect.poll(async()=>Math.abs((await iframe.boundingBox())!.y-first!.y)).toBeLessThan(3);
   await expect(iframe).toHaveAttribute("data-watch-pinned","original");
@@ -357,6 +372,7 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   const prior=lookups.length;
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"));});
   await expect(iframe).toHaveCount(0);
+  await expect(player.getByRole("button",{name:"Resume video"})).toHaveCount(0);
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"));});
   await expect(iframe).toHaveAttribute("src", /[&?]start=25(?:&|$)/);
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
@@ -366,10 +382,22 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"hidden"});document.dispatchEvent(new Event("visibilitychange"));});
   await expect(iframe).toHaveCount(0);
+  await expect(player.getByRole("button",{name:"Resume video"})).toHaveCount(0);
   await page.evaluate(()=>{Object.defineProperty(document,"visibilityState",{configurable:true,get:()=>"visible"});document.dispatchEvent(new Event("visibilitychange"));});
   await expect(iframe).toHaveAttribute("src", /[&?]start=25(?:&|$)/);
   await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
   await player.getByRole("button",{name:"Play",exact:true}).click();
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  const beforeGeometry=lookups.length;
+  // A transient host viewport below YouTube's minimum must not trap the
+  // user in a custom Resume screen after the size becomes eligible again.
+  await player.locator(".youtube-frame-box").evaluate(el=>{(el as HTMLElement).style.width="180px";});
+  await expect(iframe).toHaveCount(0);
+  await expect(player.getByRole("button",{name:"Resume video"})).toHaveCount(0);
+  await player.locator(".youtube-frame-box").evaluate(el=>{(el as HTMLElement).style.width="";});
+  await expect(iframe).toHaveAttribute("src", /[&?]start=25(?:&|$)/);
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  expect(lookups.length).toBe(beforeGeometry+1);
   await player.getByRole("button",{name:"Copy link",exact:true}).click();
   await expect(player.getByText("Link copied")).toBeVisible();
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("https://www.youtube.com/watch?v="+syntheticId);

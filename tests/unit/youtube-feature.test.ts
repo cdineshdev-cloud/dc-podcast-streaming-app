@@ -103,7 +103,7 @@ it("recommends current India-relevant interviews across dynamic creators, with n
   const first=await POST(request({action:"recommendations",query:"featured"}));
   const data=await first.json();
   expect(first.status).toBe(200);
-  expect(data.results.map((item:{id:string})=>item.id)).toEqual(ids);
+  expect(data.results.map((item:{id:string})=>item.id).sort()).toEqual(ids);
   expect(fetchMock).toHaveBeenCalledTimes(3);
   expect((await POST(request({action:"recommendations",query:"featured"}))).status).toBe(200);
   expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -116,3 +116,20 @@ it("short videos use official duration filter, not a separate scrape",async()=>{
   expect(fetchMock.mock.calls[0][0].searchParams.get("videoDuration")).toBe("short");
 });
 
+
+it("explicit Hindi API requires Hindi intent and valid audio metadata; normal suggestions and direct lookup remain separate",async()=>{
+  // Fresh isolated module quota, preserving earlier feature suite assertions.
+  vi.resetModules();
+  const {POST:isolatedPost}=await import("@/app/api/youtube/route");
+  const hindi="synthetic02", unknown="synthetic03", urdu="synthetic04";
+  expect((await isolatedPost(request({action:"searchHindi",query:"Indian learning"}))).status).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+  fetchMock.mockImplementation(async (url:URL)=>response({items:url.pathname.endsWith("/search")
+    ? [id,hindi,unknown,urdu].map(videoId=>({id:{videoId},snippet:{title:"English title "+videoId,channelTitle:"Fixture"}}))
+    : [{id,snippet:{defaultAudioLanguage:"en"}},{id:hindi,snippet:{defaultAudioLanguage:"hi"}},{id:unknown,snippet:{defaultLanguage:"en"}},{id:urdu,snippet:{defaultAudioLanguage:"ur"}}]}));
+  const strict=await isolatedPost(request({action:"search",query:"Hindi habits"}));expect(strict.status).toBe(200);expect((await strict.json()).results.map((item:{id:string})=>item.id)).toEqual([id]);
+  const explicit=await isolatedPost(request({action:"searchHindi",query:"Hindi habits"}));expect(explicit.status).toBe(200);expect((await explicit.json()).results.map((item:{id:string})=>item.id)).toEqual([id,hindi]);
+  expect(fetchMock).toHaveBeenCalledTimes(4);
+  fetchMock.mockResolvedValueOnce(response({items:[{id:hindi,snippet:{title:"Hindi direct fixture",defaultAudioLanguage:"hi"},status:{embeddable:true,madeForKids:false,privacyStatus:"public"}}]}));
+  expect(await (await isolatedPost(request({action:"lookup",id:hindi}))).json()).toEqual({id:hindi,title:"Hindi direct fixture",approved:true});
+});

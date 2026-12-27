@@ -290,3 +290,26 @@ it("enforces updated availability even through an old queue object and retains s
   expect(instance.canDownload(track)).toBe(true);
   localStorage.removeItem("pod-online-only-policy-v1");
 });
+
+it("dismisses an unresolved source without starting late audio, and starts a fresh queue on next selection", async () => {
+  let resolveA!: (value:{url:string;revoke:boolean})=>void;
+  store.getPlayableUrl.mockImplementationOnce(()=>new Promise(resolve=>{resolveA=resolve;}));
+  let player!: ReturnType<typeof usePlayer>;
+  function Probe() { const value=usePlayer();useEffect(()=>{player=value;},[value]);return null; }
+  const ui=render(<PlayerProvider><Probe/></PlayerProvider>);
+  await act(async()=>{});
+  act(()=>{void player.playEpisode(a,queue);});
+  expect(player.current?.id).toBe(a.id);
+  act(()=>player.dismiss());
+  expect(player.current).toBeNull();
+  expect(player.queue).toEqual([]);
+  await act(async()=>resolveA({url:a.audioUrl,revoke:false}));
+  const audio=ui.container.querySelector("audio")!;
+  expect(audio.getAttribute("src")).toBeNull();
+  expect(audio.play).not.toHaveBeenCalled();
+  expect(store.downloadEpisode).not.toHaveBeenCalled();
+  await act(async()=>{await player.playEpisode(b);});
+  expect(player.current?.id).toBe(b.id);
+  expect(player.queue.map(item=>item.id)).toEqual([b.id]);
+  expect(audio.src).toBe(b.audioUrl);
+});

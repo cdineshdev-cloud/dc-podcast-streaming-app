@@ -39,7 +39,7 @@ export async function POST(request: Request) {
     const p = body as Record<string, unknown>;
     if (Object.keys(p).length !== 2) return json({ error: "Invalid YouTube request." }, 400);
     if (p.action === "recommendations" && p.query === "featured") { const results = await latestFeaturedYoutube(config.key); return await readYoutubeVisibility() ? json({results}) : json({error:"YouTube is disabled."},404); }
-    if ((p.action === "search" || p.action === "shorts") && typeof p.query === "string") { const results = await searchYoutube(p.query, config.key, p.action === "shorts"); return await readYoutubeVisibility() ? json({ results }) : json({ error: "YouTube is disabled." }, 404); }
+    if ((p.action === "search" || p.action === "shorts" || p.action === "searchHindi") && typeof p.query === "string") { const results = await searchYoutube(p.query, config.key, p.action === "shorts", p.action === "searchHindi"); return await readYoutubeVisibility() ? json({ results }) : json({ error: "YouTube is disabled." }, 404); }
     if (p.action === "lookup" && typeof p.id === "string" && youtubeVideoId.test(p.id)) { const result = await checkYoutubeVideo(p.id, config.key); return await readYoutubeVisibility() ? json({id:result.id,title:result.title,approved:result.approved}) : json({ error: "YouTube is disabled." }, 404); }
     return json({ error: "Invalid YouTube request." }, 400);
   } catch (error) {

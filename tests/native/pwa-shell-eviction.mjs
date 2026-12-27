@@ -114,8 +114,19 @@ try {
   context.on("request", track); context.on("response", r => { const e = track(r.request()); if (e) { e.status = r.status(); e.fromServiceWorker = r.fromServiceWorker(); } }); context.on("requestfailed", r => { const e = track(r); if (e) e.failure = r.failure()?.errorText ?? "failed"; });
   page = await context.newPage(); page.setDefaultTimeout(30000); page.on("pageerror", e => pageErrors.push(e.message));
   await page.goto(root); await readyMarker(); await seedSentinels();
+  // Upgrade from an older shell without touching separately stored downloads.
+  // Keep only the exact prior shell; older shell names can be discarded.
+  await page.evaluate(async previous=>{
+    await (await caches.open(previous)).put("/synthetic-old-shell-marker",new Response("previous shell"));
+    await (await caches.open("dc-podcast-shell-obsolete-fixture")).put("/synthetic-obsolete-shell-marker",new Response("obsolete shell"));
+  },previous);
   await page.evaluate(async () => { await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }); await navigator.serviceWorker.ready; });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const migrated=await page.evaluate(()=>caches.keys());
+  assert.ok(migrated.includes(previous),"Previous shell cache retained for old hashed assets");
+  assert.ok(migrated.includes(markerCache),"Audio cache retained");
+  assert.ok(!migrated.includes("dc-podcast-shell-obsolete-fixture"),"Only obsolete shell names removed");
+  report.migratedCacheNames=migrated;
   const initial = await assetPresence(); assert.deepEqual(initial[current], { js: true, css: true, root: true });
   const sentinel = await sentinelSnapshot(); assert.deepEqual(sentinel, { marker: markerText, records: [row] });
   report.initial = { assets: initial, sentinel }; await guard();
@@ -159,3 +170,4 @@ try {
 } finally {
   clearInterval(monitor); await context?.close().catch(() => {}); await browser?.close().catch(() => {}); await stop(); await publish();
 }
+

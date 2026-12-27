@@ -17,16 +17,28 @@ export function OfflineBanner({ embedded = false }: { embedded?: boolean } = {})
 export function PwaProvider({ children, embedded = false }: { children: React.ReactNode; embedded?: boolean }) {
   const [offline, setOffline] = useState(false);
   useEffect(() => {
+    let registration:ServiceWorkerRegistration|undefined;
+    let lastCheck=0;
+    let disposed=false;
     if ("serviceWorker" in navigator) {
       const path = embedded ? "/embed/study-desktop-sw.js" : "/sw.js";
       const scope = embedded ? "/embed/study-desktop" : "/";
-      void navigator.serviceWorker.register(path, { scope, updateViaCache: "none" }).catch(() => undefined);
+      void navigator.serviceWorker.register(path, { scope, updateViaCache: "none" }).then(value=>{
+        if(!disposed){registration=value;lastCheck=Date.now();}
+      }).catch(() => undefined);
     }
-    const sync = () => setOffline(!navigator.onLine);
+    // Foreground a long-lived installed app: check for new shell code, but
+    // never force a reload or delete listener downloads during playback.
+    const checkUpdate=()=>{
+      if(!registration||!navigator.onLine||document.visibilityState!=="visible"||Date.now()-lastCheck<60_000)return;
+      lastCheck=Date.now();void registration.update().catch(()=>undefined);
+    };
+    const sync = () => {setOffline(!navigator.onLine);checkUpdate();};
     sync();
     window.addEventListener("online", sync);
     window.addEventListener("offline", sync);
-    return () => {
+    document.addEventListener("visibilitychange",checkUpdate);
+    return () => {disposed=true;document.removeEventListener("visibilitychange",checkUpdate);
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
     };
@@ -94,5 +106,6 @@ export function InstallPodButton() {
     </dialog>
   </>;
 }
+
 
 
