@@ -143,3 +143,6 @@
 .youtube-now-playing[data-short="true"] .youtube-official-frame iframe{height:100%;aspect-ratio:9/16}
 @media(max-width:540px){.youtube-shorts-results .youtube-card-grid{grid-template-columns:1fr;max-width:320px;margin:auto;width:100%}.youtube-shorts-results .youtube-thumbnail{max-height:54dvh}}
 @media(max-width:540px){.youtube-shorts-results .youtube-card-grid{max-height:64dvh;overflow-y:auto;overscroll-behavior:contain;scroll-snap-type:y mandatory;padding-bottom:6px}}
+
+.youtube-suggestion-videos{display:grid;grid-template-columns:minmax(0,1fr);width:100%}
+.youtube-suggestion-videos>button{width:100%;min-width:0;justify-content:flex-start;text-align:left}
