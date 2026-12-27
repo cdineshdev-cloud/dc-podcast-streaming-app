@@ -62,9 +62,9 @@ export async function searchYoutube(query: string, key: string, short=false): Pr
   if (cached) return cached.results;
   consumeBudget("search", now);
   const items = await dataRequest("search", {
-    part: "snippet", type: "video", q, maxResults: "12", safeSearch: "strict", ...(short?{videoDuration:"short"}:{}),
+    part: "snippet", type: "video", q, maxResults: "36", safeSearch: "strict", ...(short?{videoDuration:"short"}:{}),
     fields: "items(id/videoId,snippet/title,snippet/channelTitle,snippet/thumbnails/medium/url,snippet/publishedAt)",
-  }, key);
+  }, key,36);
   const results = items.map(item => result(object(item.id).videoId, item.snippet)).filter((x): x is YoutubeResult => x !== null);
   if (cache.size >= 32) cache.delete(cache.keys().next().value!);
   const expiry = now + 30_000;
@@ -101,11 +101,11 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
     const topics=[{q:"Indian podcast self improvement interview",relevanceLanguage:"en"},{q:"Tamil podcast interview life lessons",relevanceLanguage:"ta"}];
     const lists=await Promise.allSettled(topics.map(async topic=>{
       consumeBudget("search");
-      return dataRequest("search",{part:"snippet",type:"video",...topic,regionCode:"IN",order:"relevance",publishedAfter:after,videoDuration:"long",safeSearch:"strict",maxResults:"12",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/publishedAt,snippet/thumbnails/medium/url)"},key);
+      return dataRequest("search",{part:"snippet",type:"video",...topic,regionCode:"IN",order:"relevance",publishedAfter:after,videoDuration:"long",safeSearch:"strict",maxResults:"24",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/publishedAt,snippet/thumbnails/medium/url)"},key,24);
     }));
     if(lists.every(list=>list.status==="rejected"))throw new YoutubeRequestError(503,"Recommendations unavailable. Try again later.");
     const results=lists.flatMap(list=>list.status==="fulfilled"?list.value:[]).map(item=>result(object(item.id).videoId,item.snippet)).filter((x):x is YoutubeResult=>x!==null&&!!x.publishedAt&&Date.parse(x.publishedAt)>=Date.parse(after));
-    return [...new Map(results.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(b.publishedAt!)-Date.parse(a.publishedAt!)).slice(0,12);
+    return [...new Map(results.map(item=>[item.id,item])).values()].sort((a,b)=>Date.parse(b.publishedAt!)-Date.parse(a.publishedAt!)).slice(0,48);
   })().then(results=>{featuredCache={expiry:Date.now()+(results.length?60*60_000:60_000),results};return results;}).finally(()=>{featuredInFlight=null;});
   return featuredInFlight;
 }

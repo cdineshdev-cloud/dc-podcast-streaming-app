@@ -52,7 +52,7 @@ it("explicit search uses fixed metadata endpoint, bounds results, sends server-o
   expect(second.status).toBe(200); expect(fetchMock).toHaveBeenCalledTimes(1);
   const [url, options] = fetchMock.mock.calls[0];
   expect(String(url)).toContain("https://www.googleapis.com/youtube/v3/search?");
-  expect(url.searchParams.get("maxResults")).toBe("12"); expect(url.searchParams.get("type")).toBe("video");
+  expect(url.searchParams.get("maxResults")).toBe("36"); expect(url.searchParams.get("type")).toBe("video");
   expect(String(url)).not.toContain(fakeKey); expect(options.headers["X-Goog-Api-Key"]).toBe(fakeKey);
 });
 it("fresh video status is required on every lookup; MFK, unknown, blocked and private remain external only", async () => {
