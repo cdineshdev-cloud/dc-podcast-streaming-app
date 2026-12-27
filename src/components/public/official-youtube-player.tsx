@@ -34,7 +34,7 @@ type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:s
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
- const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);const [retryCount,setRetryCount]=useState(0);useEffect(()=>{setRetryCount(0);},[props.id]);
+ const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);const [retryState,setRetryState]=useState({id:props.id,count:0});const retryCount=retryState.id===props.id?retryState.count:0;
  useEffect(()=>{const update=()=>setFullscreen(!!container.current?.contains(document.fullscreenElement));document.addEventListener("fullscreenchange",update);update();return()=>document.removeEventListener("fullscreenchange",update);},[]);
  async function toggleFullscreen(){const frame=container.current?.querySelector("iframe");if(!frame)return;try{if(document.fullscreenElement===frame){await document.exitFullscreen();return;}if(typeof frame.requestFullscreen==="function"&&document.fullscreenEnabled){await frame.requestFullscreen();return;}setNotice("Use the full screen control in the official YouTube player.");}catch{setNotice("Full screen is unavailable in this browser. Use the official player control.");}}
  useEffect(()=>{
@@ -116,7 +116,7 @@ export function OfficialYoutubePlayer(props:Props){
   void loadApi().then(YT=>{if(disposed)return;player=new YT.Player(frame,{events:{
    onReady:event=>{if(disposed)return;player=event.target;api.current=player;connected=true;setReady(true);setNotice("");tryVisibleAutoplay();report();timer=window.setInterval(report,500);},
    onStateChange:report,onPlaybackRateChange:report,
-   onError:()=>{if(retryCount<2){setNotice("Preparing YouTube playback…");retryTimer=window.setTimeout(()=>{if(!disposed)setRetryCount(c=>c+1);},2500);return;}failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
+   onError:()=>{if(retryCount<2){setNotice("Preparing YouTube playback…");retryTimer=window.setTimeout(()=>{if(!disposed)setRetryState(s=>({id:props.id,count:(s.id===props.id?s.count:0)+1}));},2500);return;}failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
    onAutoplayBlocked:()=>{setNotice("Tap Play in the official video player to start.");report();}
   }});}).catch(()=>{if(!disposed)setNotice("Use the controls in the official YouTube player.");});
   const stop=()=>{
