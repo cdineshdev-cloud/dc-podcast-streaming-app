@@ -11,7 +11,8 @@ import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { useYoutubeAvailability } from "./youtube-availability";
-import { YoutubePanel } from "./youtube-tab";
+import { YoutubePanel, type YoutubePanelController, type YoutubeSelection } from "./youtube-tab";
+import { claimYoutube, subscribePodAudioIntent } from "@/lib/media-focus";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -32,34 +33,64 @@ function Section({ title, description, children }: { title: string; description?
   return <section className="content-section"><div className="section-heading"><div><h2>{title}</h2>{description ? <p>{description}</p> : null}</div></div>{children}</section>;
 }
 
+function DeviceStorageDetails({ downloads }: { downloads: number }) {
+  const [storage, setStorage] = useState<{ usage?: number; quota?: number; persistent: boolean | null }>({persistent:null});
+  useEffect(() => {
+    let active = true;
+    void Promise.all([navigator.storage?.estimate?.().catch(() => undefined), navigator.storage?.persisted?.().catch(() => undefined)]).then(([estimate, persistent]) => {
+      if(active)setStorage({usage:estimate?.usage,quota:estimate?.quota,persistent:typeof persistent === "boolean"?persistent:null});
+    });
+    return () => { active = false; };
+  }, [downloads]);
+  const size = (bytes: number) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(2) + " GB" : (bytes / 1024 ** 2).toFixed(1) + " MB";
+  return <details className="pod-device-storage"><summary>Device storage{storage.usage!==undefined?" · "+size(storage.usage):""}</summary><p>{storage.persistent === true ? "Persistent storage granted" : storage.persistent === false ? "Browser-managed storage" : "Storage protection status unavailable"}{storage.quota!==undefined?" · estimated quota "+size(storage.quota):""}. Clearing site data or storage eviction may remove downloaded audio. Your saved Pod link restores the list, not the audio bytes.</p></details>;
+}
+
 function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><Headphones /><h3>{title}</h3><p>{text}</p></div>;
 }
 
-export function PodcastApp({ embedded = false }: { embedded?: boolean } = {}) {
-  return <PodcastListener {...useCatalog()} embedded={embedded} />;
+export function PodcastApp({ embedded = false, initialView = "home" }: { embedded?: boolean; initialView?: "home" | "youtube" } = {}) {
+  return <PodcastListener {...useCatalog()} embedded={embedded} initialView={initialView} />;
 }
 
-export function PodcastListener({ catalog, loading, error, embedded = false }: ReturnType<typeof useCatalog> & { embedded?: boolean }) {
+export function PodcastListener({ catalog, loading, error, embedded = false, initialView = "home" }: ReturnType<typeof useCatalog> & { embedded?: boolean; initialView?: "home" | "youtube" }) {
   const player = usePlayer();
-  // Standalone navigation remains full-document. In the embedded listener,
-  // stop Pod audio before mounting the video panel.
-  const openYoutube = () => {
-    if (!embedded) { window.location.assign(new URL("/youtube", window.location.origin).href); return; }
-    void player.setPlayback(false).then(() => setView({ type: "youtube" }));
-  };
   const youtube = useYoutubeAvailability(true);
-  const [view, setView] = useState<PublicView | { type: "youtube" }>({ type: "home" });
+  type View = PublicView | { type: "youtube" };
+  const [view, setViewState] = useState<View>({ type: initialView });
+  const [activeVideo, setActiveVideo] = useState<YoutubeSelection | null>(null);
+  const videoController = useRef<YoutubePanelController>(null);
+  const clearVideo = useCallback(() => setActiveVideo(null), []);
+  useEffect(() => subscribePodAudioIntent(clearVideo), [clearVideo]);
+  const setView = useCallback((next: View) => {
+    setViewState(next);
+    // Stay in the same audio provider across Home and YouTube.
+    // Preserve the public deep link and normal browser Back/Forward.
+    if (!embedded) {
+      const path = window.location.pathname;
+      if (next.type === "youtube" && path === "/") window.history.pushState(null, "", "/youtube");
+      else if (next.type !== "youtube" && path === "/youtube") window.history.pushState(null, "", "/");
+    }
+  }, [embedded]);
+  useEffect(() => {
+    if (embedded) return;
+    const change = () => setViewState({type:window.location.pathname === "/youtube" ? "youtube" : "home"});
+    window.addEventListener("popstate", change);
+    return () => window.removeEventListener("popstate", change);
+  }, [embedded]);
+  const openYoutube = () => setView({ type: "youtube" });
+  const pauseForVideo = () => {
+    claimYoutube();
+    // setPlayback(false) pauses immediately and cancels pending audio play.
+    void player.setPlayback(false);
+    if (player.expanded) player.toggleExpanded();
+  };
   const [searchText, setSearchText] = useState("");
   const [restoreIds, setRestoreIds] = useState<string[]>([]);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreNotice, setRestoreNotice] = useState("");
   const restoreTask = useRef<{ canceled: boolean; episodeId?: string } | null>(null);
-  const youtubeActive = embedded && view.type === "youtube" && !player.playing && !player.loading;
-  useEffect(() => {
-    // An explicit resume from the Study Desktop Island exits the video view.
-    if (embedded && view.type === "youtube" && (player.playing || player.loading)) setView({ type: "home" });
-  }, [embedded, view.type, player.playing, player.loading]);
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
     if (embedded && !navigator.onLine) {
@@ -72,7 +103,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
       if (shortcut === "downloads") setRestoreIds(readSavedPodLink(window.location.hash));
     });
     return () => cancelAnimationFrame(frame);
-  }, [embedded]);
+  }, [embedded, setView]);
 
   const [offlinePlaylists, setOfflinePlaylists] = useState<OfflinePlaylist[]>([]);
   const [batch, setBatch] = useState<{ id: string; done: number; total: number } | null>(null);
@@ -224,7 +255,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
 
   function renderDownloads() {
     const playlists = offlinePlaylists.map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).length })).filter(({ count }) => count > 0);
-    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div>
+    return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div><DeviceStorageDetails downloads={player.downloads.length} />
       {savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
         <input aria-label="Pod backup link" readOnly value={savedLink} onFocus={event => event.currentTarget.select()} style={{ width: "100%", minHeight: 44 }} />
         {!embedded ? <button className="playlist-back" onClick={() => { void navigator.clipboard.writeText(savedLink).then(() => setRestoreNotice("Pod link copied.")).catch(() => setRestoreNotice("Select and copy the link manually.")); }}>Copy Pod backup link</button> : null}
@@ -291,16 +322,17 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
 
   const visibleNav = navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
-  const content = view.type === "youtube" ? (youtubeActive ? <YoutubePanel remote={embedded} onBack={() => setView({ type: "home" })} /> : null) : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
+  const content = view.type === "youtube" ? null : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
-    <div className={player.current && !youtubeActive ? "app-shell has-player" : "app-shell"}>
+    <div className={player.current || activeVideo ? "app-shell has-player" : "app-shell"}>
       <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
+      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo) && <YoutubePanel remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={setActiveVideo} onVideoUnavailable={clearVideo} onBack={() => setView({type:"home"})} />}</div></main>
       <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
-      {!youtubeActive && <><MiniPlayer /><NowPlaying /></>}
+      {activeVideo ? <section className="mini-player youtube-mini" aria-label="Video player"><button className="now-playing-summary" aria-label="Open Now Playing" aria-haspopup="dialog" onClick={() => videoController.current?.open(activeVideo.id)}><span className="youtube-mini-art"><PlaySquare /></span><span><strong>{activeVideo.title}</strong><small>YouTube · Open video</small></span></button><button className="youtube-mini-open" aria-label="Open video player" onClick={() => videoController.current?.open(activeVideo.id)}><PlaySquare /></button><button className="youtube-mini-dismiss" aria-label="Dismiss video" onClick={clearVideo}>×</button></section> : <><MiniPlayer /><NowPlaying /></>}
     </div>
   );
 }
+
 
 

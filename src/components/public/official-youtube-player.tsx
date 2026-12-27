@@ -1,5 +1,6 @@
 "use client";
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize } from "lucide-react";
+import { registerYoutubeStop } from "@/lib/media-focus";
 import { rememberYoutubePosition } from "@/lib/youtube-link";
 import { useEffect, useRef, useState } from "react";
 import { makeStudyDesktopPodState, type StudyDesktopPlayerCommand, type StudyDesktopVideoState } from "@/lib/study-desktop-embed";
@@ -41,7 +42,7 @@ export function OfficialYoutubePlayer(props:Props){
   const frame=document.createElement("iframe");frame.title=props.title;
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
   if(props.resumeSeconds>=1)url.searchParams.set("start",String(Math.floor(props.resumeSeconds)));
-  frame.src=url.href;frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");frame.setAttribute("allow","autoplay; encrypted-media; fullscreen");frame.setAttribute("allowfullscreen","");
+  frame.src=url.href;frame.setAttribute("referrerpolicy","strict-origin-when-cross-origin");frame.setAttribute("allow","autoplay; encrypted-media; fullscreen; picture-in-picture");frame.setAttribute("allowfullscreen","");
   host.append(frame);
   const visible=()=>!disposed&&(frameVisible||document.fullscreenElement===frame)&&document.visibilityState==="visible"&&frame.isConnected&&frame.getBoundingClientRect().width>=200&&frame.getBoundingClientRect().height>=200;
   const savePosition=()=>{
@@ -85,13 +86,22 @@ export function OfficialYoutubePlayer(props:Props){
    onError:()=>{failed=true;setNotice("This video cannot be played here. Open it on YouTube.");report();},
    onAutoplayBlocked:()=>{setNotice("Tap Play in the official video player to start.");report();}
   }});}).catch(()=>{if(!disposed)setNotice("Use the controls in the official YouTube player.");});
-  return()=>{savePosition();disposed=true;try{player?.pauseVideo();}catch{}observer.disconnect();window.clearInterval(timer);commandRef.current=()=>{};api.current=null;if(props.remote)setVideoRemote(null);try{player?.destroy();}catch{}frame.remove();};
+  const stop=()=>{
+   if(disposed)return;
+   savePosition();disposed=true;
+   // Tear down the actual iframe before another media source can play.
+   try{player?.pauseVideo();}catch{}observer.disconnect();window.clearInterval(timer);
+   commandRef.current=()=>{};api.current=null;if(props.remote)setVideoRemote(null);
+   try{player?.destroy();}catch{}frame.remove();
+  };
+  const unregister=registerYoutubeStop(stop);
+  return()=>{unregister();stop();};
  },[props.id,props.title,props.remote,props.resumeSeconds]);
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
  const format=(seconds:number)=>{const value=Math.max(0,Math.floor(seconds));return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");};
  const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
  return <><div className="youtube-official-frame" ref={container}/>
- <div className="youtube-now-copy"><h2>{props.title}</h2><span>YouTube video</span></div>
+ <div className="youtube-now-copy"><h2>{props.title}</h2><span>YouTube video · Quality and captions in video settings</span></div>
  {ready&&state.canSeek&&state.durationSeconds!==null&&<div className="youtube-progress"><input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/><div><span>{format(state.elapsedSeconds)}</span><span>−{format(Math.max(0,state.durationSeconds-state.elapsedSeconds))}</span></div></div>}
  <div className="youtube-player-controls" role="group" aria-label="YouTube playback controls">
  <div className="youtube-transport">
@@ -106,3 +116,4 @@ export function OfficialYoutubePlayer(props:Props){
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
  </div></div>{notice&&<p role="status">{notice}</p>}</>;
 }
+

@@ -434,3 +434,19 @@
     grid-template-columns: repeat(3, minmax(44px, 1fr)) minmax(66px, 1fr) minmax(44px, 1fr);
   }
 }
+
+
+/* Common, clean Now Playing vocabulary for the audio listener. */
+:root .app-shell .pod-audio-now .now-playing-tools{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+:root .app-shell .pod-audio-now .now-playing-tools button{background:transparent;border:0;border-radius:18px;box-shadow:none;min-height:56px;padding:6px 2px;font-size:11px;line-height:1.2;gap:4px;overflow-wrap:anywhere}
+:root .app-shell .pod-audio-now .now-playing-tools button.active{background:var(--pod-glass,var(--surface-2));color:var(--pod-accent-text,var(--text))}
+:root .app-shell .pod-audio-now .player-options{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+:root .app-shell .pod-audio-now .player-options label{min-height:44px;gap:4px;border:0;border-radius:24px;padding:6px 10px;font-size:12px;background:var(--pod-glass,var(--surface-2))}
+:root .app-shell .pod-audio-now .player-options select{min-width:0;max-width:80px;font-size:12px;padding:4px}
+:root .app-shell .pod-audio-now .now-playing-body .cover-hero:not(.cover-fallback) img{object-fit:contain;background:var(--surface)}
+:root .app-shell .pod-audio-now .now-playing-copy h2{font-size:clamp(23px,5vw,31px);line-height:1.22;letter-spacing:-.035em}
+:root .app-shell .pod-audio-now .now-playing-body{row-gap:16px}
+.pod-device-storage{margin:8px 0 16px;color:var(--muted);font-size:13px}
+.pod-device-storage summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:4px 0;font-weight:650}
+.pod-device-storage p{line-height:1.5;max-width:70ch}
+@media(max-width:350px){:root .app-shell .pod-audio-now .player-options label{padding:5px 6px;font-size:11px;gap:2px}:root .app-shell .pod-audio-now .player-options select{max-width:66px}}

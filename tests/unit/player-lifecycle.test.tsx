@@ -4,6 +4,7 @@ import type { Episode } from "@/types/podcast";
 
 const store = vi.hoisted(() => ({ getPlayableUrl:vi.fn(), getEpisodeStates:vi.fn(), getEpisodeState:vi.fn(), getDownloads:vi.fn(), getPreference:vi.fn(), saveProgress:vi.fn(), setReaction:vi.fn(), setPreference:vi.fn(), downloadEpisode:vi.fn() }));
 vi.mock("@/lib/listener-store", () => ({ ...store, removeDownload:vi.fn() }));
+import { claimYoutube, registerYoutubeStop, subscribePodAudioIntent } from "@/lib/media-focus";
 import { PlayerProvider, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 
 const a = { id:"a", title:"Episode A", audioUrl:"https://pod.invalid/a.mp3", duration:400 } as Episode;
@@ -230,4 +231,20 @@ it("aborts a pending download, does not advertise offline readiness, and permits
   await act(async()=>{fireEvent.click(screen.getByText("Download", {exact:true}));});
   expect(screen.getByTestId("done")).toHaveTextContent("1");
   expect(store.downloadEpisode).toHaveBeenCalledTimes(2);
+});
+
+
+it("stops the previous video synchronously before a user starts Pod audio", async () => {
+  const audio = await open();
+  const order:string[]=[];
+  const unregister=registerYoutubeStop(()=>order.push("video destroyed"));
+  const unsubscribe=subscribePodAudioIntent(()=>order.push("audio intent"));
+  claimYoutube();
+  vi.spyOn(HTMLMediaElement.prototype,"play").mockImplementation(async()=>{order.push("audio play")});
+  try{
+    fireEvent.click(screen.getByRole("button",{name:"Audio A"}));
+    await act(async()=>{});
+    expect(order.slice(0,3)).toEqual(["video destroyed","audio intent","audio play"]);
+    expect(audio.src).toContain("a.mp3");
+  }finally{unregister();unsubscribe();}
 });
