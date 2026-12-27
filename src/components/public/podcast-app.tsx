@@ -1,7 +1,7 @@
 "use client";
 
 import "./pod-listener.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, PlaySquare } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
@@ -93,7 +93,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
     return catalog.episodes.filter(item => ids.has(item.id));
   }, [catalog.episodes, restoreIds]);
 
-  async function restoreDownloads() {
+  const restoreDownloads = useCallback(async () => {
     if (restoreTask.current) return;
     const task: { canceled: boolean; episodeId?: string } = { canceled: false };
     restoreTask.current = task;
@@ -112,11 +112,16 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
       restoreTask.current = null;
       setRestoreBusy(false);
     }
-  }
+  }, [player, restoreEpisodes, restoreIds]);
+
+  const cancelRestore = useCallback(() => {
+    const task = restoreTask.current;
+    if (task) { task.canceled = true; if (task.episodeId) player.cancelDownload(task.episodeId); }
+  }, [player]);
 
   const downloadIndex = useMemo(() => new Map(player.downloads.map((item) => [item.episodeId, item])), [player.downloads]);
 
-  async function downloadPlaylist(playlist: OfflinePlaylist, episodes: Episode[]) {
+  const downloadPlaylist = useCallback(async (playlist: OfflinePlaylist, episodes: Episode[]) => {
     if (batchTask.current || !playlist.tracks.length) return;
     const task: { canceled: boolean; episodeId?: string } = { canceled: false };
     batchTask.current = task;
@@ -145,7 +150,12 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
       batchTask.current = null;
       setBatch(null);
     }
-  }
+  }, [player]);
+
+  const cancelPlaylistDownload = useCallback(() => {
+    const task = batchTask.current;
+    if (task) { task.canceled = true; if (task.episodeId) player.cancelDownload(task.episodeId); }
+  }, [player]);
 
   const continueListening = useMemo(() => catalog.episodes.filter((episode) => {
     const state = player.states[episode.id];
@@ -220,7 +230,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
         {!embedded ? <button className="playlist-back" onClick={() => { void navigator.clipboard.writeText(savedLink).then(() => setRestoreNotice("Pod link copied.")).catch(() => setRestoreNotice("Select and copy the link manually.")); }}>Copy Pod backup link</button> : null}
       </Section> : player.downloads.length ? <p role="status">Too many saved episodes for a single portable URL.</p> : null}
       {restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
-        {restoreBusy ? <button className="playlist-back" onClick={() => { const task = restoreTask.current; if (task) { task.canceled = true; if (task.episodeId) player.cancelDownload(task.episodeId); } }}>Cancel restore</button> : <button className="playlist-back" disabled={!restoreEpisodes.length || loading} onClick={() => void restoreDownloads()}><Download /> Restore offline downloads</button>}
+        {restoreBusy ? <button className="playlist-back" onClick={cancelRestore}>Cancel restore</button> : <button className="playlist-back" disabled={!restoreEpisodes.length || loading} onClick={() => void restoreDownloads()}><Download /> Restore offline downloads</button>}
       </Section> : null}
       {restoreNotice ? <p role="status">{restoreNotice}</p> : null}
       {playlists.length ? <Section title="Downloaded playlists"><div className="downloaded-playlists">{playlists.map(({ playlist, count }) => (
@@ -273,7 +283,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
         ) : (
           <button className="playlist-back playlist-download" disabled={Boolean(batch)} onClick={() => void downloadPlaylist(offline, episodes)}><Download aria-hidden="true" /> {activeBatch ? "Downloading playlist…" : notice ? "Retry playlist download" : "Download playlist"}</button>
         )}
-        {activeBatch ? <><span role="status">{activeBatch.done} of {activeBatch.total} saved</span><button className="playlist-back" onClick={() => { const task = batchTask.current; if (task) { task.canceled = true; if (task.episodeId) player.cancelDownload(task.episodeId); } }}>Cancel playlist download</button></> : notice ? <span role="status">{notice}</span> : null}
+        {activeBatch ? <><span role="status">{activeBatch.done} of {activeBatch.total} saved</span><button className="playlist-back" onClick={cancelPlaylistDownload}>Cancel playlist download</button></> : notice ? <span role="status">{notice}</span> : null}
       </div> : null}
       {episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}
     </section>;
