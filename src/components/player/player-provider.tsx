@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   downloadEpisode as saveDownload,
   getDownloads,
@@ -14,7 +14,7 @@ import {
   setReaction,
 } from "@/lib/listener-store";
 import type { DownloadRecord, Episode, ListenerEpisodeState, Playlist, Reaction } from "@/types/podcast";
-import { claimPodAudio, isYoutubeOwner } from "@/lib/media-focus";
+import { claimPodAudio, isYoutubeOwner, subscribeMediaOwner } from "@/lib/media-focus";
 import { queueNavigation } from "./playback-controls";
 
 import { canDownloadEpisode, emptyPolicy, isOnlineOnly, readOnlineOnlyPolicy, rememberOnlineOnlyPolicy, updateOnlineOnlyPolicy } from "@/lib/playlist-availability";
@@ -62,6 +62,7 @@ const PlayerProgress = createContext({ currentTime: 0, duration: 0 });
 
 export function PlayerProvider({ children }: { children: React.ReactNode; embedded?: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const youtubeOwns = useSyncExternalStore(subscribeMediaOwner,isYoutubeOwner,()=>false);
   const generation = useRef(0);
   const playCommand = useRef(0);
   const pendingLoad = useRef<number | null>(null);
@@ -406,7 +407,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
 
   const { canPrevious, canNext } = queueNavigation(queue, current?.id);
   useEffect(() => {
-    if (!current || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+    if (!current || youtubeOwns || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
     navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.playlistTitle || "Pod", artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
     // Mirror the in-app queue controls: hardware/lock-screen Next/Previous
     // must not advertise a registered no-op at either end. Queue replacement
@@ -428,8 +429,18 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
         try { navigator.mediaSession.setActionHandler(action, null); } catch { /* unsupported action */ }
       }
       navigator.mediaSession.metadata = null;
+      try { navigator.mediaSession.playbackState="none";navigator.mediaSession.setPositionState?.(); } catch { /* unsupported */ }
     };
-  }, [current, canPrevious, canNext, next, previous, seek, setPlayback, skip]);
+  }, [current, youtubeOwns, canPrevious, canNext, next, previous, seek, setPlayback, skip]);
+
+  useEffect(()=>{
+    if(!current||youtubeOwns||!("mediaSession" in navigator))return;
+    try {
+      navigator.mediaSession.playbackState=playing?"playing":"paused";
+      if(Number.isFinite(duration)&&duration>0)navigator.mediaSession.setPositionState?.({duration,position:Math.max(0,Math.min(currentTime,duration)),playbackRate:speed});
+      else navigator.mediaSession.setPositionState?.();
+    } catch { /* Device/browser may not support explicit position state. */ }
+  },[current,youtubeOwns,playing,duration,currentTime,speed]);
 
   const invalidatePlayback = useCallback(() => { ++generation.current; ++playCommand.current; }, []);
 

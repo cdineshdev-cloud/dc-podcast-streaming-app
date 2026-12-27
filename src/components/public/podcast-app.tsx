@@ -12,7 +12,7 @@ import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { useYoutubeAvailability } from "./youtube-availability";
 import { YoutubePanel, type YoutubePanelController, type YoutubeSelection } from "./youtube-tab";
-import { claimYoutube, subscribePodAudioIntent } from "@/lib/media-focus";
+import { claimYoutube, releaseYoutube, subscribePodAudioIntent } from "@/lib/media-focus";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -74,7 +74,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const [catalogVideo, setCatalogVideo] = useState<string | null>(null);
   const [videoDocked,setVideoDocked]=useState(false);
   const videoController = useRef<YoutubePanelController>(null);
-  const clearVideo = useCallback(() => {setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
+  const clearVideo = useCallback(() => {releaseYoutube();setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
   const youtube = useYoutubeAvailability(true, 20_000, clearVideo);
   useEffect(() => {
     if (catalogVideo && youtube.available) {

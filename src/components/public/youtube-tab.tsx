@@ -70,6 +70,11 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const linkTrigger = useRef<HTMLButtonElement>(null);
   const pending = useRef<AbortController | null>(null);
   const frameBox = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef(selected);
+  const playbackIntent = useRef(false);
+  const resumeVisible = useRef<{id:string;play:boolean}|null>(null);
+  const restoreRequest = useRef<(id:string,play:boolean,docked:boolean)=>void>(()=>{});
+  useEffect(()=>{selectedRef.current=selected;},[selected]);
   useEffect(() => { if(remote&&videoOwned){setVideoPanelActive(true);return ()=>setVideoPanelActive(false);} },[remote,videoOwned]);
   const [largeEnough, setLargeEnough] = useState(false), [inView, setInView] = useState(false);
   const [activeAllowed, setActiveAllowed] = useState(false);
@@ -79,9 +84,9 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     suggestionPending.current?.abort();
     setActiveAllowed(false);
   }, []);
-  const disableVideo = useCallback(() => { stopVideo(); setSelected(null); setMinimized(false); onVideoUnavailable?.(); }, [stopVideo,onVideoUnavailable]);
+  const disableVideo = useCallback(() => { resumeVisible.current=null;stopVideo(); setSelected(null); setMinimized(false); onVideoUnavailable?.(); }, [stopVideo,onVideoUnavailable]);
   useEffect(() => subscribePodAudioIntent(() => {
-    pending.current?.abort(); setActiveAllowed(false); setSelected(null); setMinimized(false); setPlayerMenu(false); setBusy(false);onPresentationChange?.(false);
+    resumeVisible.current=null;pending.current?.abort(); setActiveAllowed(false); setSelected(null); setMinimized(false); setPlayerMenu(false); setBusy(false);onPresentationChange?.(false);
   }), [onPresentationChange]);
   const supplied = availability !== undefined;
   const ownStatus = useYoutubeAvailability(!supplied,20_000,disableVideo);
@@ -149,11 +154,24 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     linkTrigger.current?.focus();
   };
   useEffect(() => {
-    const check = () => { setVisible(document.visibilityState === "visible"); if (document.visibilityState !== "visible") stopVideo(); };
-    const leave = stopVideo;
-    document.addEventListener("visibilitychange", check); window.addEventListener("pagehide", leave);
-    return () => { pending.current?.abort(); document.removeEventListener("visibilitychange", check); window.removeEventListener("pagehide", leave); };
+    const leave = () => {
+      const current=selectedRef.current;
+      if(current?.approved)resumeVisible.current={id:current.id,play:playbackIntent.current};
+      setVisible(false);stopVideo();
+    };
+    const check = () => { if(document.visibilityState==="visible")setVisible(true);else leave(); };
+    document.addEventListener("visibilitychange", check);window.addEventListener("pagehide", leave);window.addEventListener("pageshow",check);
+    return () => {pending.current?.abort();document.removeEventListener("visibilitychange",check);window.removeEventListener("pagehide",leave);window.removeEventListener("pageshow",check);};
   }, [stopVideo]);
+  useEffect(()=>{
+    const resume=resumeVisible.current;
+    if(!visible||!status.available||!selected?.approved||!resume||selected.id!==resume.id)return;
+    const timer=window.setTimeout(()=>{
+      if(document.visibilityState!=="visible"||resumeVisible.current!==resume)return;
+      resumeVisible.current=null;restoreRequest.current(resume.id,resume.play,minimized);
+    },0);
+    return()=>window.clearTimeout(timer);
+  },[visible,status.available,selected?.id,selected?.approved,minimized]);
   useEffect(() => {
     if (!selected || !status.visible || !playerDialog.current) return;
     const dialog = playerDialog.current;
@@ -173,7 +191,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const closePlayer = () => {
     // X is a dismissal, never a second visual player. The normal
     // minimise path is separate and preserves the visible iframe.
-    pending.current?.abort();
+    resumeVisible.current=null;pending.current?.abort();
     pending.current=null;setBusy(false);
     onVideoUnavailable?.();
     onPresentationChange?.(false);
@@ -188,24 +206,27 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     const size = () => { if(isFullscreen()){setLargeEnough(true);return;}const r = box.getBoundingClientRect(); setLargeEnough(r.width >= 200 && r.height >= 200); if (r.width < 200 || r.height < 200) stopVideo(); };
     const observer = new ResizeObserver(size); observer.observe(box); size();
     const intersection = new IntersectionObserver(([entry]) => {
-      const show = isFullscreen() || (entry.isIntersecting && entry.intersectionRatio >= .5);
+      // The watch-column includes the full list; its area need not fit on screen.
+      // The official iframe separately enforces its actual visibility before playing.
+      const show = isFullscreen() || entry.isIntersecting;
       if (show) setInView(true);
-    }, { threshold: [.5] });
+    }, { threshold: [0] });
     intersection.observe(box);
     // The modal owns scroll position; the actual iframe pauses when scrolled out of view.
     return () => { observer.disconnect(); intersection.disconnect(); };
 
   }, [selected, stopVideo]);
-  async function request(action: "search" | "shorts" | "lookup", value: string, playWhenVisible=false, keepDock=false) {
-    if (action === "lookup" && selected?.id === value && activeAllowed && inView) {setMinimized(false);onPresentationChange?.(true);return;}
-    if (action === "lookup") { if(!keepDock)setMinimized(false);setSuggesting(false); onVideoIntent?.(); }
+  async function request(action: "search" | "shorts" | "lookup", value: string, playWhenVisible=false, keepDock=false, restoring=false) {
+    if (!restoring && action === "lookup" && selected?.id === value && activeAllowed && inView) {setMinimized(false);onPresentationChange?.(true);return;}
+    if (!restoring)resumeVisible.current=null;
+    if (action === "lookup") { playbackIntent.current=playWhenVisible;if(!restoring){if(!keepDock)setMinimized(false);setSuggesting(false);onVideoIntent?.();} }
     pending.current?.abort();
     const controller = new AbortController(); pending.current = controller;
     let timedOut = false;
     const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, action==="lookup" ? 12_000 : 20_000);
     if (action !== "lookup") { setCatalogQueue(null); setVisibleLimit(12); setSearched(true); setShortMode(action==="shorts"); setResults([]); setSuggesting(false); }
     setBusy(true); setMessage(""); setActiveAllowed(false); setInView(false); setLargeEnough(false);
-    if (!(action === "lookup" && (shortMode||keepDock) && selected)) setSelected(null);
+    if (!(action === "lookup" && (shortMode||keepDock||restoring) && selected)) setSelected(null);
     try {
       const data = await youtubeRequest(action !== "lookup" ? { action, query: value } : { action, id: value }, controller.signal);
       if (controller.signal.aborted || document.visibilityState !== "visible") return;
@@ -216,12 +237,12 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       } else {
         setSelected({ id: value, title: typeof data.title === "string" ? data.title : "YouTube video", approved: data.id === value && data.approved === true, resumeSeconds: youtubeResumePosition(value), playWhenVisible });
         setActiveAllowed(data.id === value && data.approved === true);
-        if(!keepDock)onPresentationChange?.(true);
+        if(!keepDock&&!restoring)onPresentationChange?.(true);
         if (data.id === value && data.approved === true) onVideoSelected?.({id:value,title:typeof data.title === "string"?data.title:"YouTube video"});
       }
     } catch (error) {
       if (!controller.signal.aborted || (timedOut && pending.current === controller && document.visibilityState === "visible")) {
-        if (action === "lookup") {setSelected({ id: value, title: "YouTube video", approved: false, temporaryError:true, resumeSeconds: youtubeResumePosition(value) });onPresentationChange?.(true);}
+        if (action === "lookup") {setSelected({ id: value, title: "YouTube video", approved: false, temporaryError:true, resumeSeconds: youtubeResumePosition(value) });if(!restoring)onPresentationChange?.(true);}
         setMessage(timedOut ? "YouTube request timed out. Try again or open a video on YouTube." : error instanceof Error ? error.message : "YouTube is unavailable.");
       }
     } finally {
@@ -229,6 +250,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       if (pending.current === controller) { pending.current = null; setBusy(false); }
     }
   }
+  useEffect(()=>{restoreRequest.current=(id,play,docked)=>{void request("lookup",id,play,docked,true);};});
   useImperativeHandle(controllerRef, () => ({ open(id,autoplay=false,queue) { if(status.available){ if(queue) {setCatalogQueue(queue);setShortMode(false);} void request("lookup", id, autoplay); } }, back(){minimizePlayer();} }));
   const parsedLink = parseYoutubeVideo(link);
   const frame = Boolean(status.visible && status.available && visible && activeAllowed && selected?.approved && largeEnough && inView);
@@ -239,6 +261,14 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const selectedIndex = selected ? playbackCards.findIndex(item => item.id === selected.id) : -1;
   const upNext = selectedIndex >= 0 ? playbackCards.slice(selectedIndex + 1) : playbackCards.filter(item => item.id !== selected?.id);
   const adjacent = (step: number) => { const item = playbackCards[selectedIndex + step]; if (selectedIndex >= 0 && item && !busy && status.available) void request("lookup", item.id, true, minimized); };
+  const watchRecommendations = !minimized && !shortMode ? <section className="youtube-up-next" aria-label="Up next">
+    <h3>Up Next</h3>
+    {!upNext.length && <p>No more videos in this list.</p>}
+    {upNext.map(item=><button key={item.id} type="button" aria-label={"Play next "+item.title} disabled={busy||!status.available} onClick={()=>void request("lookup",item.id,true)}>
+      <span className="youtube-up-next-thumb">{item.thumbnail?<Image src={item.thumbnail} alt="" width={480} height={270} unoptimized loading="lazy"/>:<PlaySquare size={30} aria-hidden="true"/>}</span>
+      <span className="youtube-up-next-copy"><strong>{item.title}</strong><small>{item.channel}{item.publishedAt?" · "+new Date(item.publishedAt).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):""}</small></span>
+    </button>)}
+  </section> : null;
   const previousShort = selectedIndex > 0 ? playbackCards[selectedIndex-1] : undefined;
   const nextShort = selectedIndex >= 0 ? playbackCards[selectedIndex+1] : undefined;
   useEffect(() => {
@@ -326,7 +356,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       </section>
       <footer className="youtube-privacy-footer"><a href="/youtube/privacy" target={remote?"_blank":undefined} rel={remote?"noopener":undefined}>Privacy &amp; terms</a></footer>
     </>)}
-    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label={minimized?"Visible YouTube mini player":"YouTube Now Playing"} data-short={shortMode&&!minimized} data-minimized={minimized} aria-modal={!minimized} onKeyDown={event=>{if(!minimized&&shortMode&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&!(event.target instanceof HTMLInputElement)){event.preventDefault();adjacent(event.key==="ArrowDown"?1:-1);}}} onCancel={event => { event.preventDefault(); if(!minimized)minimizePlayer(); }}>
+    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label={minimized?"Visible YouTube mini player":"YouTube Now Playing"} data-short={shortMode&&!minimized} data-minimized={minimized} data-frame={frame} aria-modal={!minimized} onKeyDown={event=>{if(!minimized&&shortMode&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&!(event.target instanceof HTMLInputElement)){event.preventDefault();adjacent(event.key==="ArrowDown"?1:-1);}}} onCancel={event => { event.preventDefault(); if(!minimized)minimizePlayer(); }}>
         <header className="youtube-now-header" {...swipe}>
           {minimized?<><strong>{selected.title}</strong><button className="youtube-icon-button" aria-label="Open Now Playing" title="Expand video" onClick={()=>{setMinimized(false);onPresentationChange?.(true);}}><ChevronUp size={22}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={20}/></button></>:<>{!shortMode&&<button className="youtube-icon-button" aria-label="Minimize player" title="Keep visible while browsing" onClick={minimizePlayer}><ChevronDown size={24}/></button>}<strong>{shortMode?"Shorts":"Now Playing"}</strong><button className="youtube-icon-button" aria-label="Video options" aria-expanded={playerMenu} onClick={()=>setPlayerMenu(value=>!value)}><MoreHorizontal size={23}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={21}/></button></>}
         </header>
@@ -334,9 +364,9 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
         <div className="youtube-now-body" ref={shortBody} onScroll={scrollShort}>
           {!minimized&&shortMode&&previousShort&&<button type="button" className="youtube-short-preview" aria-label={"Previous short "+previousShort.title} onClick={()=>adjacent(-1)}>{previousShort.thumbnail&&<Image src={previousShort.thumbnail} alt="" width={320} height={180} unoptimized />}<strong>{previousShort.title}</strong><small>Previous video</small></button>}
           <div className={shortMode&&!minimized?"youtube-short-current":"youtube-video-current"} ref={shortCurrent}>
-          {selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <OfficialYoutubePlayer key={selected.id} id={selected.id} title={selected.title} short={shortMode} channel={playbackCards[selectedIndex]?.channel} publishedAt={playbackCards[selectedIndex]?.publishedAt} resumeSeconds={selected.resumeSeconds} playWhenVisible={selected.playWhenVisible} remote={remote} canPrevious={selectedIndex > 0} canNext={selectedIndex >= 0 && selectedIndex < playbackCards.length - 1} onAdjacent={adjacent} /> : <div className="youtube-player-placeholder"><p>{busy?"Opening video…":"Video is paused."}</p><button onClick={() => void request("lookup", selected.id,true)} disabled={busy}>Resume video</button></div>}</div>}
+          {selected.approved && <div ref={frameBox} className="youtube-frame-box">{frame ? <OfficialYoutubePlayer key={selected.id} id={selected.id} title={selected.title} short={shortMode} channel={playbackCards[selectedIndex]?.channel} publishedAt={playbackCards[selectedIndex]?.publishedAt} resumeSeconds={selected.resumeSeconds} playWhenVisible={selected.playWhenVisible} remote={remote} canPrevious={selectedIndex > 0} canNext={selectedIndex >= 0 && selectedIndex < playbackCards.length - 1} onAdjacent={adjacent} onPlaybackIntent={playing=>{playbackIntent.current=playing;}} onExpand={()=>{setMinimized(false);onPresentationChange?.(true);}} onClose={closePlayer} /> : <div className="youtube-player-placeholder"><strong>{selected.title}</strong><p>{busy?"Restoring video…":"Video is paused."}</p><button onClick={() => void request("lookup", selected.id,true)} disabled={busy}>Resume video</button></div>}{watchRecommendations}</div>}
           {!selected.approved && <div className="youtube-unavailable"><h2>{selected.title}</h2><p>{selected.temporaryError?"Something went wrong. Check your connection and retry.":"Embedded playback is unavailable for this video."}</p>{selected.temporaryError&&<button type="button" onClick={()=>void request("lookup",selected.id,true)} disabled={busy}>Retry</button>}<a href={youtubeWatchUrl(selected.id)!} target="_blank" rel="noopener">Open on YouTube</a></div>}
-          {!minimized&&!shortMode&&<section className="youtube-up-next" aria-label="Up next"><h3>Up Next</h3>{!upNext.length && <p>No more videos in this list.</p>}{upNext.map(item=><button key={item.id} type="button" aria-label={"Play next "+item.title} disabled={busy||!status.available} onClick={()=>void request("lookup",item.id,true)}>{item.thumbnail&&<Image src={item.thumbnail} alt="" width={80} height={45} unoptimized/>}<span>{item.title}<small>{item.channel}</small></span></button>)}</section>}
+          {!selected.approved && watchRecommendations}
           {!minimized&&shortMode&&nextShort&&<small className="youtube-short-swipe">Swipe up for the next short</small>}
           </div>
           {shortMode&&nextShort&&<button type="button" className="youtube-short-preview" aria-label={"Next short "+nextShort.title} onClick={()=>adjacent(1)}>{nextShort.thumbnail&&<Image src={nextShort.thumbnail} alt="" width={320} height={180} unoptimized />}<strong>{nextShort.title}</strong><small>Next video</small></button>}

@@ -1,5 +1,5 @@
 "use client";
-import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize, ChevronUp, X } from "lucide-react";
 import { registerYoutubeStop } from "@/lib/media-focus";
 import { formatTime, formatDate } from "@/lib/format";
 import { rememberYoutubePosition, youtubeWatchUrl } from "@/lib/youtube-link";
@@ -29,8 +29,8 @@ function loadApi():Promise<Api>{
  }).catch(error=>{apiPromise=null;throw error;});
  return apiPromise;
 }
-const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[]});
-type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
+const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[],playbackEpoch:0});
+type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void;onPlaybackIntent?:(playing:boolean)=>void;onExpand:()=>void;onClose:()=>void};
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
@@ -41,6 +41,9 @@ export function OfficialYoutubePlayer(props:Props){
   const host=container.current;if(!host)return;
   let disposed=false, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
   let lastSaved=-1, observedPlayback=false, fullyVisible=false, autoplayAttempted=false;
+  // A nonsecret, ephemeral playback-instance marker prevents queued host
+  // commands for a previous video affecting the next one.
+  const playbackEpoch=crypto.getRandomValues(new Uint32Array(1))[0] || 1;
   const frame=document.createElement("iframe");frame.title=props.title;
   const url=new URL("https://www.youtube.com/embed/"+props.id);url.searchParams.set("autoplay","0");url.searchParams.set("playsinline","1");url.searchParams.set("enablejsapi","1");url.searchParams.set("origin",window.location.origin);
   if(props.resumeSeconds>=1)url.searchParams.set("start",String(Math.floor(props.resumeSeconds)));
@@ -62,8 +65,11 @@ export function OfficialYoutubePlayer(props:Props){
    try{
     const p=latest.current, raw=player.getPlayerState(), duration=player.getDuration(), rate=player.getPlaybackRate();
     const rates=[...new Set(player.getAvailablePlaybackRates().filter(n=>Number.isFinite(n)&&n>=.25&&n<=4))].sort((a,b)=>a-b).slice(0,16);
-    const next:StudyDesktopVideoState={...makeStudyDesktopPodState({current:{id:p.id,title:p.title},queue:[],playing:raw===1,loading:raw===3,failed,currentTime:player.getCurrentTime(),duration}),type:"study-desktop-pod-video-state",canPrevious:p.canPrevious,canNext:p.canNext,rate:Number.isFinite(rate)&&rate>=.25&&rate<=4?rate:1,rates};
+    const next:StudyDesktopVideoState={...makeStudyDesktopPodState({current:{id:p.id,title:p.title},queue:[],playing:raw===1,loading:raw===3,failed,currentTime:player.getCurrentTime(),duration}),type:"study-desktop-pod-video-state",playbackEpoch,canPrevious:p.canPrevious,canNext:p.canNext,rate:Number.isFinite(rate)&&rate>=.25&&rate<=4?rate:1,rates};
     savePosition();setState(next);
+    // Native pause events after the page becomes hidden must not erase the
+    // user's last visible playback intent. Nothing plays while hidden.
+    if(document.visibilityState==="visible" && (raw===0||raw===1||raw===2))p.onPlaybackIntent?.(raw===1);
     if(p.remote)setVideoRemote(visible()?{state:next,command:c=>commandRef.current(c)}:null);
    }catch{/* Native iframe controls remain available. */}
   };
@@ -124,10 +130,9 @@ export function OfficialYoutubePlayer(props:Props){
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
  </div></div>
  <div className="youtube-dock-transport" role="group" aria-label="Mini video controls">
- <button aria-label="Previous video" title="Previous video" disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}><SkipBack size={19}/></button>
  <button aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={21}/>:<Play size={21}/>}</button>
- <button aria-label="Next video" title="Next video" disabled={!ready||!props.canNext} onClick={()=>send("next")}><SkipForward size={19}/></button>
- <span>{format(state.elapsedSeconds)}</span>
+ <button aria-label="Open Now Playing" title="Expand video" onClick={props.onExpand}><ChevronUp size={21}/></button>
+ <button aria-label="Close player" title="Close video" onClick={props.onClose}><X size={21}/></button>
  <PlaybackStrip elapsed={state.elapsedSeconds} duration={state.durationSeconds ?? 0}/>
  </div></>}{notice&&<p role="status">{notice}</p>}</>;
 }

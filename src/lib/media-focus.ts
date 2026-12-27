@@ -2,7 +2,15 @@
  * before HTMLAudio can start; in-flight video lookups subscribe and abort. */
 let stopVideo: (() => void) | null = null;
 let youtubeOwnsPlayback = false;
-export function claimYoutube() { youtubeOwnsPlayback = true; }
+const ownerListeners = new Set<()=>void>();
+function setYoutubeOwner(value:boolean) {
+  if(youtubeOwnsPlayback===value)return;
+  youtubeOwnsPlayback=value;
+  for(const listener of ownerListeners)listener();
+}
+export function claimYoutube() { setYoutubeOwner(true); }
+export function releaseYoutube() { setYoutubeOwner(false); }
+export function subscribeMediaOwner(listener:()=>void){ownerListeners.add(listener);return()=>{ownerListeners.delete(listener);};}
 export function isYoutubeOwner() { return youtubeOwnsPlayback; }
 const audioListeners = new Set<() => void>();
 export function registerYoutubeStop(stop: () => void) {
@@ -10,7 +18,7 @@ export function registerYoutubeStop(stop: () => void) {
   return () => { if (stopVideo === stop) stopVideo = null; };
 }
 export function claimPodAudio() {
-  youtubeOwnsPlayback = false;
+  setYoutubeOwner(false);
   const stop = stopVideo;
   stopVideo = null;
   stop?.();
@@ -20,3 +28,4 @@ export function subscribePodAudioIntent(listener: () => void) {
   audioListeners.add(listener);
   return () => { audioListeners.delete(listener); };
 }
+
