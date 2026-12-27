@@ -20,10 +20,11 @@ export function isStudyDesktopEmbedDocument(request: {
 }
 
 export const STUDY_DESKTOP_PROTOCOL_VERSION = 1 as const;
-export type StudyDesktopPodAction = "play" | "pause" | "previous" | "next" | "seek";
+export type StudyDesktopPodAction = "play" | "pause" | "previous" | "next" | "seek" | "speed";
 type ParentMessage = { type: "study-desktop-pod-hello"; v: 1 } |
-  { type: "study-desktop-pod-command"; v: 1; action: Exclude<StudyDesktopPodAction, "seek"> } |
-  { type: "study-desktop-pod-command"; v: 1; action: "seek"; seconds: number };
+  { type: "study-desktop-pod-command"; v: 1; action: Exclude<StudyDesktopPodAction, "seek" | "speed"> } |
+  { type: "study-desktop-pod-command"; v: 1; action: "seek"; seconds: number } |
+  { type: "study-desktop-pod-command"; v: 1; action: "speed"; rate: number };
 export type StudyDesktopPodState = {
   type: "study-desktop-pod-state"; v: 1;
   playing: boolean; loading: boolean; failed: boolean; hasTrack: boolean; title: string;
@@ -45,6 +46,10 @@ export function readStudyDesktopParentMessage(event: {
   }
   if (data.type !== "study-desktop-pod-command") return null;
   const action = data.action;
+  if (action === "speed") {
+    if (!shape(["type","v","action","rate"]) || typeof data.rate !== "number" || !Number.isFinite(data.rate) || data.rate < 0.25 || data.rate > 4) return null;
+    return {type:"study-desktop-pod-command",v:1,action,rate:data.rate};
+  }
   if (action === "seek") {
     if (!shape(["type","v","action","seconds"]) || typeof data.seconds !== "number" ||
         !Number.isFinite(data.seconds) || data.seconds < 0 || data.seconds > STUDY_DESKTOP_MAX_SECONDS) return null;
@@ -53,6 +58,9 @@ export function readStudyDesktopParentMessage(event: {
   if (!shape(["type","v","action"]) || (action !== "play" && action !== "pause" && action !== "previous" && action !== "next")) return null;
   return { type: "study-desktop-pod-command", v: 1, action };
 }
+
+export type StudyDesktopVideoState = Omit<StudyDesktopPodState,"type"> & { type:"study-desktop-pod-video-state"; rate:number; rates:number[] };
+export type StudyDesktopPlayerCommand = Exclude<ParentMessage,{type:"study-desktop-pod-hello"}>;
 
 const boundedSeconds = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n > 0
   ? Math.min(STUDY_DESKTOP_MAX_SECONDS, Math.floor(n)) : 0;

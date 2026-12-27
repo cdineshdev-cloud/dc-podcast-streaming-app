@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { makeStudyDesktopPodState, readStudyDesktopParentMessage, STUDY_DESKTOP_EMBED_PATH, STUDY_DESKTOP_ORIGIN } from "@/lib/study-desktop-embed";
 
+import { getVideoRemote, isVideoPanelActive, subscribeVideoRemote } from "@/lib/youtube-remote";
 const validFrame = () => window.parent !== window && window.location.pathname === STUDY_DESKTOP_EMBED_PATH && window.location.search === "";
 
 /** Mounted only alongside the dedicated embedded public listener. Uses the
@@ -31,9 +32,10 @@ export function StudyDesktopPodBridge() {
     timer.current = null;
   }, []);
 
+  const currentSnapshot=useCallback(()=>getVideoRemote()?.state??(isVideoPanelActive()?makeStudyDesktopPodState({playing:false,current:null,queue:[],currentTime:0,duration:0}):latest.current.snapshot),[]);
   const report = useCallback((force = false) => {
     if (!mounted.current || !ready.current || !validFrame()) return;
-    const s = latest.current.snapshot;
+    const s = currentSnapshot();
     const payload = JSON.stringify(s);
     const semantic = JSON.stringify([s.playing, s.loading, s.failed, s.hasTrack, s.title, s.canPrevious, s.canNext, s.canSeek, s.durationSeconds]);
     if (!force && payload === last.current.payload) { clear(); return; }
@@ -41,7 +43,8 @@ export function StudyDesktopPodBridge() {
     const flush = () => {
       clear();
       if (!mounted.current || !ready.current || !validFrame()) return;
-      const next = latest.current.snapshot;
+      const next = currentSnapshot();
+      if(next.type==="study-desktop-pod-video-state" && !last.current.payload.includes("study-desktop-pod-video-state"))window.parent.postMessage(makeStudyDesktopPodState({playing:false,current:null,queue:[],currentTime:0,duration:0}),STUDY_DESKTOP_ORIGIN);
       window.parent.postMessage(next, STUDY_DESKTOP_ORIGIN);
       last.current = {
         payload: JSON.stringify(next),
@@ -51,7 +54,7 @@ export function StudyDesktopPodBridge() {
     };
     if (force || semantic !== last.current.semantic || now - last.current.at >= 1000) flush();
     else if (timer.current === null) timer.current = setTimeout(flush, Math.max(0, 1000 - (now - last.current.at)));
-  }, [clear]);
+  }, [clear,currentSnapshot]);
 
   useEffect(() => {
     if (!validFrame()) return;
@@ -69,6 +72,8 @@ export function StudyDesktopPodBridge() {
       if (!ready.current) return;
       // The existing provider owns actual play/pause semantics, including
       // async track loading/cancellation and browser playback errors.
+      if(isVideoPanelActive()) {const video=getVideoRemote();if(video&&(activated.current||message.action==="pause"||message.action==="seek"))video.command(message);report(true);return;}
+      if(message.action==="speed")return;
       const active = latest.current.player;
       if (!active.current) return;
       // Host messages cannot manufacture trusted in-frame user activation.
@@ -102,5 +107,6 @@ export function StudyDesktopPodBridge() {
   }, [clear, report]);
 
   useEffect(() => { report(); }, [report, snapshot]);
+  useEffect(()=>subscribeVideoRemote(()=>report()),[report]);
   return null;
 }

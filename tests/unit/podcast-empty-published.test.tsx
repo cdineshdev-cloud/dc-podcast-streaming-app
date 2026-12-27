@@ -1,10 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Catalog, Episode, Podcast } from "@/types/podcast";
 
-const { playEpisode } = vi.hoisted(() => ({ playEpisode: vi.fn() }));
+const { playEpisode, download } = vi.hoisted(() => ({ playEpisode: vi.fn(), download: vi.fn() }));
 vi.mock("@/components/player/player-provider", () => ({
-  usePlayer: () => ({ current: null, queue: [], states: {}, downloads: [], downloadProgress: {}, downloadErrors: {}, volume: 1, playEpisode }),
+  usePlayer: () => ({ current: null, queue: [], states: {}, downloads: [], downloadProgress: {}, downloadErrors: {}, volume: 1, playEpisode, download }),
   usePlayerProgress: () => ({ currentTime: 0, duration: 0 }),
 }));
 vi.mock("@/components/providers/pwa-provider", () => ({ OfflineBanner: () => null, InstallPodButton: () => null }));
@@ -17,7 +17,7 @@ const podcast: Podcast = { id: "empty", categoryId: "qa", title: "QA Empty Publi
 const episode: Episode = { id: "silent", podcastId: podcast.id, playlistId: "qa", title: "Synthetic episode", description: "Synthetic", audioUrl: "/unused-synthetic.wav", duration: 40, episodeNumber: 1, order: 1, publishedAt: "2026-01-01", status: "published" };
 const empty: Catalog = { categories: [], podcasts: [podcast], playlists: [], episodes: [] };
 const filled: Catalog = { ...empty, episodes: [episode] };
-afterEach(() => { cleanup(); playEpisode.mockReset(); });
+afterEach(() => { cleanup(); playEpisode.mockReset(); download.mockReset(); window.history.replaceState(null, "", "/"); });
 
 it("omits the nonfunctional Play latest action when published episode data is empty, even with stale metadata", async () => {
   const view = render(<PodcastListener catalog={empty} loading={false} error="" />);
@@ -42,4 +42,17 @@ it("omits the nonfunctional Play latest action when published episode data is em
   expect(screen.queryByRole("button", { name: "Play latest" })).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "No episodes yet" })).toBeVisible();
   expect(playEpisode).toHaveBeenCalledTimes(1);
+});
+
+
+it("restores only explicitly selected published Pod catalog IDs from a portable link", async () => {
+  window.history.replaceState(null, "", "/?view=downloads#saved=silent,missing");
+  download.mockResolvedValue(true);
+  render(<PodcastListener catalog={filled} loading={false} error="" />);
+  const restore = await screen.findByRole("button", { name: "Restore offline downloads" });
+  expect(download).not.toHaveBeenCalled();
+  expect(restore).toBeEnabled();
+  fireEvent.click(restore);
+  await waitFor(() => expect(download).toHaveBeenCalledExactlyOnceWith(episode));
+  expect(await screen.findByText("1 of 2 saved episodes available here. Missing or failed episodes can be retried online.")).toBeInTheDocument();
 });

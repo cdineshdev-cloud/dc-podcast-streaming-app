@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { youtubeVideoId, type YoutubeResult } from "./youtube-link";
+import { youtubeVideoId, youtubeThumbnail, type YoutubeResult } from "./youtube-link";
 
 const quota = { search: { minute: 0, count: 0, day: "", daily: 0 }, lookup: { minute: 0, count: 0, day: "", daily: 0 } };
 const cache = new Map<string, { expiry: number; results: YoutubeResult[] }>();
@@ -33,7 +33,8 @@ function result(id: unknown, data: unknown): YoutubeResult | null {
   const info = object(data);
   if (typeof id !== "string" || !youtubeVideoId.test(id)) return null;
   const title = safeText(info.title, 300), channel = safeText(info.channelTitle, 180);
-  return title ? { id, title, channel } : null;
+  const thumbnail = youtubeThumbnail(object(object(info.thumbnails).medium).url, id);
+  return title ? { id, title, channel, ...(thumbnail ? { thumbnail } : {}) } : null;
 }
 async function dataRequest(path: "search" | "videos", params: Record<string, string>, key: string): Promise<Record<string, unknown>[]> {
   // Fixed HTTPS API endpoint, no arbitrary URL, no OAuth or user credentials.
@@ -61,7 +62,7 @@ export async function searchYoutube(query: string, key: string): Promise<Youtube
   consumeBudget("search", now);
   const items = await dataRequest("search", {
     part: "snippet", type: "video", q, maxResults: "12", safeSearch: "strict",
-    fields: "items(id/videoId,snippet/title,snippet/channelTitle)",
+    fields: "items(id/videoId,snippet/title,snippet/channelTitle,snippet/thumbnails/medium/url)",
   }, key);
   const results = items.map(item => result(object(item.id).videoId, item.snippet)).filter((x): x is YoutubeResult => x !== null);
   if (cache.size >= 32) cache.delete(cache.keys().next().value!);
@@ -82,3 +83,4 @@ export async function checkYoutubeVideo(id: string, key: string) {
   const status = object(item?.status);
   return { id, title: metadata?.title ?? "YouTube video", approved: Boolean(metadata && status.embeddable === true && status.madeForKids === false && (status.privacyStatus === "public" || status.privacyStatus === "unlisted")) };
 }
+

@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Episode } from "@/types/podcast";
 
-const store = vi.hoisted(() => ({ getPlayableUrl:vi.fn(), getEpisodeStates:vi.fn(), getEpisodeState:vi.fn(), getDownloads:vi.fn(), getPreference:vi.fn(), saveProgress:vi.fn(), setReaction:vi.fn(), setPreference:vi.fn() }));
-vi.mock("@/lib/listener-store", () => ({ ...store, downloadEpisode:vi.fn(), removeDownload:vi.fn() }));
+const store = vi.hoisted(() => ({ getPlayableUrl:vi.fn(), getEpisodeStates:vi.fn(), getEpisodeState:vi.fn(), getDownloads:vi.fn(), getPreference:vi.fn(), saveProgress:vi.fn(), setReaction:vi.fn(), setPreference:vi.fn(), downloadEpisode:vi.fn() }));
+vi.mock("@/lib/listener-store", () => ({ ...store, removeDownload:vi.fn() }));
 import { PlayerProvider, usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 
 const a = { id:"a", title:"Episode A", audioUrl:"https://pod.invalid/a.mp3", duration:400 } as Episode;
@@ -206,4 +206,28 @@ it("registers only available media-session queue actions, including same-track q
     else Reflect.deleteProperty(navigator, "mediaSession");
     vi.unstubAllGlobals();
   }
+});
+
+
+it("aborts a pending download, does not advertise offline readiness, and permits retry", async () => {
+  let signal: AbortSignal | undefined;
+  store.downloadEpisode.mockImplementationOnce((_input, passed: AbortSignal) => {
+    signal = passed;
+    return new Promise((_resolve, reject) => passed.addEventListener("abort", () => reject(passed.reason), {once:true}));
+  });
+  function Downloads() {
+    const player = usePlayer();
+    return <><button onClick={() => void player.download(a)}>Download</button><button onClick={() => player.cancelDownload(a.id)}>Cancel download</button><output data-testid="done">{player.downloads.length}</output><p>{player.downloadErrors[a.id]}</p></>;
+  }
+  render(<PlayerProvider embedded><Downloads/></PlayerProvider>);
+  await act(async()=>{});
+  await act(async()=>{fireEvent.click(screen.getByText("Download", {exact:true}));});
+  await act(async()=>{fireEvent.click(screen.getByText("Cancel download", {exact:true}));});
+  expect(signal?.aborted).toBe(true);
+  expect(screen.getByTestId("done")).toHaveTextContent("0");
+  expect(screen.getByText("Download canceled. Tap Download to retry.")).toBeVisible();
+  store.downloadEpisode.mockResolvedValueOnce({episodeId:a.id,audioUrl:a.audioUrl,title:a.title,downloadedAt:"2026-12-27",size:12,status:"complete"});
+  await act(async()=>{fireEvent.click(screen.getByText("Download", {exact:true}));});
+  expect(screen.getByTestId("done")).toHaveTextContent("1");
+  expect(store.downloadEpisode).toHaveBeenCalledTimes(2);
 });
