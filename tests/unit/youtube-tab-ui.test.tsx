@@ -124,7 +124,7 @@ it("loads a real recommendation card and offers quota-free local suggestions", a
   expect(fetchMock).toHaveBeenCalledTimes(1);
   openLink();
   expect(screen.getByRole("dialog")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Cancel", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("accepts only exact official thumbnails for the matching video", () => {
