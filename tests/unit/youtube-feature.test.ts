@@ -83,22 +83,23 @@ it("Admin toggle is authorized, origin checked, exact setting only, and public g
 });
 
 
-it("loads and interleaves recent long-form uploads from exactly three verified channels; no keyword search",async()=>{
+it("restores a missing creator with channel-scoped latest search and interleaves all three",async()=>{
   const channels=["UCvOKCA1sZ10NTd2BPGQKmfg","UCzwCEE_PchiBULMnAJqhGVg","UCGq-a57w-aPwyi3pW7XLiHw"];
   const ids=["synthetic01","synthetic02","synthetic03"];
   fetchMock.mockImplementation(async (url:URL)=>{
     if(url.pathname.endsWith("/channels"))return response({items:channels.map(id=>({id,contentDetails:{relatedPlaylists:{uploads:"UU"+id.slice(2)}}}))});
-    if(url.pathname.endsWith("/playlistItems")){const i=channels.findIndex(id=>"UU"+id.slice(2)===url.searchParams.get("playlistId"));return response({items:[{contentDetails:{videoId:ids[i]}}]});}
-    if(url.pathname.endsWith("/videos"))return response({items:ids.map((id,i)=>({id,snippet:{title:"Latest fixture "+i,channelTitle:"Creator "+i,channelId:channels[i],publishedAt:"2026-12-25T00:00:00Z"},status:{embeddable:true,madeForKids:false,privacyStatus:"public"},contentDetails:{duration:"PT31M"}}))});
+    if(url.pathname.endsWith("/playlistItems")){const i=channels.findIndex(id=>"UU"+id.slice(2)===url.searchParams.get("playlistId"));return response({items:i===0?[]:[{contentDetails:{videoId:ids[i]}}]});}
+    if(url.pathname.endsWith("/videos"))return response({items:ids.map((id,i)=>({id,snippet:{title:"Latest fixture "+i,channelTitle:"Creator "+i,channelId:channels[i],publishedAt:"2026-12-25T00:00:00Z"},status:{embeddable:true,madeForKids:false,privacyStatus:"public"},contentDetails:{duration:"PT31M"}})).slice(1)});
+    if(url.pathname.endsWith("/search")){expect(url.searchParams.get("channelId")).toBe(channels[0]);expect(url.searchParams.get("order")).toBe("date");expect(url.searchParams.get("videoDuration")).toBe("long");return response({items:[{id:{videoId:ids[0]},snippet:{title:"Recovered creator",channelTitle:"Creator 0",channelId:channels[0],publishedAt:"2026-12-25T00:00:00Z"}},{id:{videoId:"synthetic04"},snippet:{title:"Wrong channel",channelTitle:"Wrong",channelId:"not-approved"}}]});}
     throw Error("Unexpected endpoint "+url.pathname);
   });
   const first=await POST(request({action:"recommendations",query:"featured"}));
   const data=await first.json();
   expect(first.status).toBe(200);
   expect(data.results.map((item:{id:string})=>item.id)).toEqual(ids);
-  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock).toHaveBeenCalledTimes(6);
   expect((await POST(request({action:"recommendations",query:"featured"}))).status).toBe(200);
-  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect(fetchMock).toHaveBeenCalledTimes(6);
   expect((await POST(request({action:"recommendations",query:"arbitrary"}))).status).toBe(400);
 });
 it("short videos use official duration filter, not a separate scrape",async()=>{

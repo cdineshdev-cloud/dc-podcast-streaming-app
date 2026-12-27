@@ -107,16 +107,30 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
       const channel=channels.find(item=>item.id===id);
       const playlist=object(object(channel?.contentDetails).relatedPlaylists).uploads;
       if(typeof playlist!=="string"||!/^UU[A-Za-z0-9_-]{22}$/.test(playlist))return [];
-      const items=await dataRequest("playlistItems",{part:"contentDetails",playlistId:playlist,maxResults:"12",fields:"items(contentDetails/videoId)"},key);
+      const items=await dataRequest("playlistItems",{part:"contentDetails",playlistId:playlist,maxResults:"24",fields:"items(contentDetails/videoId)"},key,24);
       return items.map(item=>object(item.contentDetails).videoId).filter((id):id is string=>typeof id==="string"&&youtubeVideoId.test(id));
     }));
-    const ids=[...new Set(lists.flatMap(x=>x.status==="fulfilled"?x.value:[]))].slice(0,36);
-    if(!ids.length)return [];
-    const items=await dataRequest("videos",{part:"snippet,status,contentDetails",id:ids.join(","),fields:"items(id,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url,status/embeddable,status/madeForKids,status/privacyStatus,contentDetails/duration)"},key,36);
+    const ids=[...new Set(lists.flatMap(x=>x.status==="fulfilled"?x.value:[]))].slice(0,72);
+    const batches=[ids.slice(0,50),ids.slice(50)].filter(batch=>batch.length);
+    const videoBatches=await Promise.allSettled(batches.map(batch=>dataRequest("videos",{part:"snippet,status,contentDetails",id:batch.join(","),fields:"items(id,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url,status/embeddable,status/madeForKids,status/privacyStatus,contentDetails/duration)"},key,50)));
+    const items=videoBatches.flatMap(batch=>batch.status==="fulfilled"?batch.value:[]);
     const grouped=creators.map(channelId=>items.filter(item=>{
       const info=object(item.snippet), status=object(item.status);
       return typeof item.id==="string"&&ids.includes(item.id)&&info.channelId===channelId&&status.privacyStatus==="public"&&status.embeddable===true&&status.madeForKids===false&&durationSeconds(object(item.contentDetails).duration)>=600;
     }).map(item=>result(item.id,item.snippet)).filter((x):x is YoutubeResult=>x!==null).sort((a,b)=>(Date.parse(b.publishedAt??"")||0)-(Date.parse(a.publishedAt??"")||0)).slice(0,4));
+    // An uploads playlist can be dominated by Shorts or omit a recent public
+    // long-form episode. Recover any missing creator through the official
+    // channel-scoped date-ordered search. Every Watch still needs fresh approval.
+    await Promise.all(grouped.map(async (group,index)=>{
+      if(group.length>0)return;
+      try{
+        consumeBudget("search");
+        const channelId=creators[index];
+        const candidates=await dataRequest("search",{part:"snippet",type:"video",channelId,order:"date",videoDuration:"long",safeSearch:"strict",maxResults:"8",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url)"},key,8);
+        const matches=candidates.filter(item=>object(item.snippet).channelId===channelId).map(item=>result(object(item.id).videoId,item.snippet)).filter((x):x is YoutubeResult=>x!==null);
+        grouped[index]=[...new Map([...group,...matches].map(item=>[item.id,item])).values()].sort((a,b)=>(Date.parse(b.publishedAt??"")||0)-(Date.parse(a.publishedAt??"")||0)).slice(0,4);
+      }catch{/* Preserve available creators when a provider quota or lookup fails. */}
+    }));
     // Interleave newest videos from each requested creator so one cannot dominate.
     const results:YoutubeResult[]=[];
     for(let i=0;i<4;i++)for(const group of grouped)if(group[i])results.push(group[i]);
