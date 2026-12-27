@@ -7,6 +7,7 @@ import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
 import { displayRemainingTime, queueNavigation } from "./playback-controls";
+import { PlaybackStrip } from "./watch-ui";
 
 export function MiniPlayer() {
   const player = usePlayer();
@@ -57,6 +58,8 @@ export function MiniPlayer() {
         <button onClick={toggleMute} aria-label={player.volume ? "Mute" : "Unmute"}>{player.volume ? <Volume2 /> : <VolumeX />}</button>
         <input type="range" min="0" max="1" step="0.05" value={player.volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" aria-valuetext={Math.round(player.volume * 100) + "%"} />
       </div>
+    <PlaybackStrip elapsed={progress.currentTime} duration={duration}/>
     </section>
   );
 }
+

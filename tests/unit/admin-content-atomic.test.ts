@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
-  requireAdmin: vi.fn(), firebase: vi.fn(), batchCreate: vi.fn(), batchCommit: vi.fn(),
+  requireAdmin: vi.fn(), firebase: vi.fn(), batchCreate: vi.fn(), batchCommit: vi.fn(), batchUpdate: vi.fn(),
   directCreate: vi.fn(), directAudit: vi.fn(),
 }));
 vi.mock("@/lib/auth", () => ({ requireAdmin: mock.requireAdmin }));
@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mock.requireAdmin.mockResolvedValue({ uid:"fixture-admin",email:"qa@example.invalid" });
   mock.firebase.mockReturnValue({ firestore:{
-    batch:()=>({create:mock.batchCreate,commit:mock.batchCommit}),
+    batch:()=>({create:mock.batchCreate,update:mock.batchUpdate,commit:mock.batchCommit}),
     collection:(name:string)=>({
       doc:()=>({id:name==="playlists"?"fixture-playlist":"fixture-audit",create:mock.directCreate}),
       add:mock.directAudit,
@@ -61,4 +61,24 @@ it("rejects ordinary unauthenticated admin reads and writes before touching stor
     expect(result.headers.get("cache-control")).toBe("private, no-store");
   }
   expect(mock.firebase).not.toHaveBeenCalled();
+});
+
+
+it("persists explicit playlist availability on create/update and leaves a legacy update unchanged", async () => {
+  mock.batchCommit.mockResolvedValue([]);
+  const input = await createPlaylist().json();
+  const send = (action: string, availability?: string) => POST(new Request("https://pod.example.invalid/api/admin/content",{
+    method:"POST",headers:{origin:"https://pod.example.invalid","Content-Type":"application/json"},
+    body:JSON.stringify({...input,action,id:"fixture-playlist",data:{...input.data,...(availability ? {availability} : {})}}),
+  }));
+  expect((await send("create")).status).toBe(200);
+  expect(mock.batchCreate.mock.calls[0][1].availability).toBe("online-offline");
+  expect((await send("update","online-only")).status).toBe(200);
+  expect(mock.batchUpdate.mock.calls[0][1].availability).toBe("online-only");
+  expect((await send("update")).status).toBe(200);
+  expect(mock.batchUpdate.mock.calls[1][1]).not.toHaveProperty("availability");
+  expect((await send("update","online-offline")).status).toBe(200);
+  expect(mock.batchUpdate.mock.calls[2][1].availability).toBe("online-offline");
+  expect((await send("update","invalid")).status).toBe(400);
+  expect(mock.batchUpdate).toHaveBeenCalledTimes(3);
 });

@@ -18,6 +18,7 @@ export const podcastSchema = z.object({
 });
 
 export const playlistSchema = z.object({
+  availability: z.enum(["online-offline", "online-only"]).optional(),
   podcastId: safeId, title: safeText.max(140), description: safeText,
   coverUrl: z.url().optional().or(z.literal("")), accent: z.string().max(140).default("linear-gradient(135deg,#06b6d4,#164e63)"),
   playlistDate: z.iso.date().or(z.literal("")).optional(),

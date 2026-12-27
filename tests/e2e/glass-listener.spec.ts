@@ -76,11 +76,17 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Now Playing" });
   await expect(dialog).toBeVisible();
-  if (!touch) {
-    const art = (await dialog.locator(".cover-hero").boundingBox())!;
-    const controls = (await dialog.locator(".full-controls").boundingBox())!;
-    expect(art.x + art.width).toBeLessThan(controls.x);
-  }
+  // Watch-page redesign intentionally puts the media above the title and
+  // controls on both desktop and mobile, with the same aspect ratio.
+  const stage = (await dialog.locator(".pod-audio-stage").boundingBox())!;
+  const art = (await dialog.locator(".cover-hero").boundingBox())!;
+  const controls = (await dialog.locator(".full-controls").boundingBox())!;
+  const titleBox = (await dialog.locator(".now-playing-copy").boundingBox())!;
+  expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
+  expect(stage.y + stage.height).toBeLessThanOrEqual(titleBox.y);
+  expect(titleBox.y + titleBox.height).toBeLessThan(controls.y);
+  expect(art.x).toBeGreaterThanOrEqual(stage.x);
+  expect(art.x + art.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
   for (const name of ["Previous episode", "Next episode", "Rewind 10 seconds", "Forward 10 seconds"]) {
     await expect(dialog.getByRole("button", { name, exact: true })).toBeVisible();
   }
@@ -100,3 +106,4 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   await expect(mini.getByRole("button", { name: "Open Now Playing" })).toBeVisible();
   await expect(downloads).toHaveCSS("outline-style", "solid");
 });
+

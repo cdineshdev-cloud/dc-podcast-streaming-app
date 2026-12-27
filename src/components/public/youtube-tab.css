@@ -228,3 +228,10 @@
 .youtube-up-next button>span{min-width:0;overflow-wrap:anywhere}
 .youtube-up-next small{display:block;color:var(--muted)}
 .youtube-suggestions{right:-52px}
+/* Same control language and an actual (not loading) dock progress strip. */
+.youtube-panel .youtube-player-options .pod-copy-link>button,.youtube-panel .youtube-player-menu .pod-copy-link>button{min-height:44px;padding:8px 12px;border:0;box-shadow:none;background:var(--yt-glass);color:var(--text);font-size:13px}
+.youtube-now-playing[data-minimized="true"] .youtube-dock-transport{position:relative;padding-bottom:5px}
+.youtube-now-playing[data-minimized="true"] .youtube-dock-transport .pod-playback-strip>span{display:block;min-width:0}
+.youtube-up-next h3{margin-top:12px}
+.youtube-panel .youtube-up-next button{min-height:56px;border-bottom:1px solid var(--yt-hairline)}
+.youtube-official-frame iframe:fullscreen{width:100vw;height:100dvh;max-height:none;aspect-ratio:auto;background:#000;object-fit:contain}

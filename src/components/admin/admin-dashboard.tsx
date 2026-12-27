@@ -217,7 +217,7 @@ export function AdminDashboard({ email }: { email: string }) {
       let payload: Record<string, unknown>;
       if (entity === "playlist") {
         const previous = editing as Playlist | null;
-        payload = { ...common, playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
+        payload = { ...common, availability: String(form.get("availability") || "online-offline"), playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
       } else {
         let audioUrl = priorEpisode?.audioUrl || "";
         let youtubeId = priorEpisode?.youtubeVideoId;
@@ -354,6 +354,7 @@ export function AdminDashboard({ email }: { email: string }) {
             {pendingYoutubeId&&<p role="status">Uploaded: <a href={youtubeWatchUrl(pendingYoutubeId)!} target="_blank" rel="noopener">Open video</a>. Retry Save if processing is not finished.</p>}
             {(pendingYoutubeId||hasYoutubeSession)&&<button type="button" onClick={abandonYoutubeDraft}>Discard upload draft</button>}
           </div>}
+          {entity === "playlist" ? <label>Availability<select name="availability" defaultValue={(editing as Playlist | null)?.availability ?? "online-offline"}><option value="online-offline">Online &amp; Offline</option><option value="online-only">Online Only</option></select></label> : null}
           {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
           <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>

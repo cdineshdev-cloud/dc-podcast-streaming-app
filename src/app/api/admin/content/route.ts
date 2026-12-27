@@ -76,6 +76,8 @@ export async function POST(request: Request) {
       if (parsed.action === "update" && !id) return adminJson({ error: "Missing id." }, 400);
       const ref = id && parsed.action === "update" ? collection.doc(id) : collection.doc();
       const changes: Record<string, unknown> = { ...validated };
+      // Old clients can omit availability; updates must not silently reopen downloads.
+      if (parsed.entity === "playlist" && parsed.action === "create" && !changes.availability) changes.availability = "online-offline";
       if (parsed.entity === "episode") {
         const prior = parsed.action === "update" ? (await ref.get()).data() : undefined;
         if ("youtubeVideoId" in validated && validated.youtubeVideoId) {
