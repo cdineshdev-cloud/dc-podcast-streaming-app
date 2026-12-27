@@ -80,7 +80,7 @@ it("reports an empty search and gives each result its own accessible Watch actio
   const query = screen.getByLabelText("Search YouTube");
   fireEvent.change(query, { target: { value: "no matching fixture" } });
   fireEvent.submit(query.closest("form")!);
-  await screen.findByText("No YouTube videos matched this search.");
+  await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
   fetchMock.mockResolvedValueOnce(Response.json({ results: [
     { id: "synthetic01", title: "Shared title", channel: "Fixture" },
     { id: "synthetic02", title: "Shared title", channel: "Fixture" },
@@ -123,6 +123,7 @@ it("loads recommendations and offers actual matching video suggestions instead o
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole("button",{name:"Watch suggestion Financial planning habits"})).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"finance"});
   fireEvent.click(screen.getByRole("button",{name:"Search “finance”"}));
   expect(screen.getByRole("button",{name:"Watch Financial planning habits (result 1)"})).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -139,7 +140,8 @@ it("accepts only exact official thumbnails for the matching video", () => {
 
 it("curates dynamic learning interests and stores bounded tab-only positions by video ID", () => {
   expect(PODCAST_DISCOVERY_QUERY.length).toBeLessThanOrEqual(100);
-  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Interviews", "Mindset", "Habits", "Study skills", "Lifestyle"]));
+  expect(PODCAST_TOPICS.map(item => item.label)).toEqual(expect.arrayContaining(["Interviews", "Mindset", "Habits", "Study skills", "Lifestyle", "Tamil podcasts", "English podcasts"]));
+  expect(PODCAST_TOPICS.map(item=>item.label)).not.toContain("Hindi podcasts");
   rememberYoutubePosition("resumeId001", 37);
   rememberYoutubePosition("resumeId002", 12);
   expect(youtubeResumePosition("resumeId001")).toBe(37);
@@ -181,4 +183,27 @@ it("reveals the next 12 cards without another provider request",async()=>{
   expect(screen.queryByRole("button",{name:"Show more"})).toBeNull();
   expect(feedMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("strict topics and Shorts use original search actions and explain empty language-metadata results",async()=>{
+  state.payload = {visible:true,available:true};
+  fetchMock.mockImplementation(async()=>Response.json({results:[]}));
+  render(<YoutubeTab/>);
+  expect(screen.queryByRole("button",{name:"Hindi podcasts"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Tamil podcasts"}));
+  await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Tamil personal development podcast"});
+  fireEvent.click(screen.getByRole("button",{name:/^Shorts$/}));
+  await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({action:"shorts",query:"Tamil Indian study habits podcast clips"});
+});
+it("normal typed search sends the official search action and empty results explain language metadata",async()=>{
+  state.payload={visible:true,available:true};
+  fetchMock.mockResolvedValueOnce(Response.json({results:[]}));
+  render(<YoutubeTab/>);
+  const query=screen.getByLabelText("Search YouTube");
+  fireEvent.change(query,{target:{value:"Hindi habits"}});
+  fireEvent.submit(query.closest("form")!);
+  await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Hindi habits"});
 });

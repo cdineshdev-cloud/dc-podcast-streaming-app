@@ -122,12 +122,6 @@
 .youtube-player-menu small{font-size:12px;line-height:1.4;color:var(--muted);flex:1 1 220px}
 .youtube-now-body .youtube-official-frame{margin:auto;max-width:640px}
 .youtube-now-body .youtube-now-copy{padding-top:18px}
-.youtube-mini{display:flex!important;align-items:center;justify-content:space-between;gap:8px}
-.youtube-mini .now-playing-summary{flex:1;min-width:0}
-.youtube-mini-art{width:44px;height:44px;display:grid!important;place-items:center;flex:0 0 44px!important;border-radius:12px;background:var(--surface-2)}
-.youtube-mini-art svg{width:23px;height:23px;color:var(--pod-accent-text,var(--text))}
-.youtube-mini :is(.youtube-mini-open,.youtube-mini-dismiss){border:0;background:transparent;color:var(--text);flex:0 0 44px;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;font-size:24px}
-.youtube-mini .youtube-mini-open svg{width:22px;height:22px}
 .youtube-suggestions button>span{min-width:0;text-align:left;display:block;line-height:1.35;overflow-wrap:anywhere}
 .youtube-suggestions button>svg{flex:none}
 .youtube-suggestions button small{display:block;font-size:12px;color:var(--muted);padding-top:2px}

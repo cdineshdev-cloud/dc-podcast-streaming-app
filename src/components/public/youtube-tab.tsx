@@ -124,7 +124,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       if(suggestionTimes.current.length>=2)return;
       suggestionTimes.current.push(now);
       const controller=new AbortController();suggestionPending.current=controller;setSuggestionBusy(true);
-      const timeout=window.setTimeout(()=>controller.abort(),8000);
+      const timeout=window.setTimeout(()=>controller.abort(),18000);
       void youtubeRequest({action:shortMode?"shorts":"search",query:suggestionQuery},controller.signal).then(data=>{
         if(!controller.signal.aborted&&document.visibilityState==="visible")setActualSuggestions({query:suggestionQuery,short:shortMode,results:readResults(data)});
       }).catch(()=>{/* Show the exact typed search rather than invent suggestions. */}).finally(()=>{
@@ -171,12 +171,16 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   }, [selected,status.visible,minimized]);
   useEffect(()=>{onDockChange?.(!!(minimized&&selected?.approved&&status.visible));return()=>onDockChange?.(false);},[minimized,selected?.approved,status.visible,onDockChange]);
   const closePlayer = () => {
-    if (shortMode||!selected?.approved) onVideoUnavailable?.();
+    // X is a dismissal, never a second visual player. The normal
+    // minimise path is separate and preserves the visible iframe.
+    pending.current?.abort();
+    pending.current=null;setBusy(false);
+    onVideoUnavailable?.();
     onPresentationChange?.(false);
     if (playerDialog.current?.open && typeof playerDialog.current.close === "function") playerDialog.current.close();
     dialogMode.current=null;setSelected(null);setMinimized(false); setPlayerMenu(false); setActiveAllowed(false); setInView(false); setLargeEnough(false);
   };
-  const minimizePlayer=()=>{ if(!shortMode&&selected?.approved&&activeAllowed){setPlayerMenu(false);setMinimized(true);onPresentationChange?.(false);}else closePlayer(); };
+  const minimizePlayer=()=>{ if(!shortMode&&selected?.approved){setPlayerMenu(false);setMinimized(true);onPresentationChange?.(false);}else closePlayer(); };
   useEffect(() => {
     if (!frameBox.current || !selected?.approved) return;
     const box = frameBox.current;
@@ -198,7 +202,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     pending.current?.abort();
     const controller = new AbortController(); pending.current = controller;
     let timedOut = false;
-    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, 12_000);
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, action==="lookup" ? 12_000 : 20_000);
     if (action !== "lookup") { setCatalogQueue(null); setVisibleLimit(12); setSearched(true); setShortMode(action==="shorts"); setResults([]); setSuggesting(false); }
     setBusy(true); setMessage(""); setActiveAllowed(false); setInView(false); setLargeEnough(false);
     if (!(action === "lookup" && (shortMode||keepDock) && selected)) setSelected(null);
@@ -208,7 +212,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       if (action !== "lookup") {
         const found = readResults(data);
         setResults(found);
-        if (!found.length) setMessage("No YouTube videos matched this search.");
+        if (!found.length) setMessage("No videos with English or Tamil audio metadata were found. Try another topic.");
       } else {
         setSelected({ id: value, title: typeof data.title === "string" ? data.title : "YouTube video", approved: data.id === value && data.approved === true, resumeSeconds: youtubeResumePosition(value), playWhenVisible });
         setActiveAllowed(data.id === value && data.approved === true);
@@ -308,7 +312,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic.query)}>{topic.label}</button>)}</div>
       <section aria-label={searched ? "YouTube search results" : "Podcast recommendations"} className={"youtube-results"+(shortMode?" youtube-shorts-results":"")}>
         <div className="youtube-results-heading"><h2>{shortMode ? "Short videos" : searched ? query.trim()?"Results for “"+query.trim()+"”":"Search results" : "Latest podcasts"}</h2>{searched && <button type="button" disabled={busy} onClick={() => { setSearched(false); setShortMode(false); setQuery(""); setSuggesting(false); setMessage(""); }}>See recommendations</button>}</div>
-        {!searched && <>{feedError && <p role="status">{feedError} <button disabled={feedBusy || !status.available} onClick={() => void loadFeed()}>Retry</button></p>}{feedLoaded&&!feedBusy&&!feedError&&status.available&&!feed.length&&<p>No recommendations returned. <button onClick={()=>void loadFeed()}>Retry</button></p>}</>}
+        {!searched && <>{feedError && <p role="status">{feedError} <button disabled={feedBusy || !status.available} onClick={() => void loadFeed()}>Retry</button></p>}{feedLoaded&&!feedBusy&&!feedError&&status.available&&!feed.length&&<p>No recommendations with English or Tamil audio metadata were found. <button onClick={()=>void loadFeed()}>Retry</button></p>}</>}
         {status.available&&((!searched&&(!feedLoaded||feedBusy)&&!feed.length)||(searched&&busy&&!results.length))&&<div className="youtube-card-grid youtube-skeleton-grid" role="status" aria-label="Loading videos"><span className="youtube-sr-only">Loading videos…</span>{[1,2,3].map(index=><div key={index} aria-hidden="true" className="youtube-skeleton-card"><span/><div><i/><i/></div></div>)}</div>}
         {shortMode&&<small className="youtube-shorts-note">Tap a video to watch and swipe to the next. Short-duration videos from YouTube.</small>}
         <div className="youtube-card-grid">{cards.map((item, index) => <article key={item.id}>
@@ -322,7 +326,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       </section>
       <footer className="youtube-privacy-footer"><a href="/youtube/privacy" target={remote?"_blank":undefined} rel={remote?"noopener":undefined}>Privacy &amp; terms</a></footer>
     </>)}
-    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label={minimized?"Visible YouTube mini player":"YouTube Now Playing"} data-short={shortMode&&!minimized} data-minimized={minimized} aria-modal={!minimized} onKeyDown={event=>{if(!minimized&&shortMode&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&!(event.target instanceof HTMLInputElement)){event.preventDefault();adjacent(event.key==="ArrowDown"?1:-1);}}} onCancel={event => { event.preventDefault(); closePlayer(); }}>
+    {status.visible && (selected && <dialog ref={playerDialog} className="youtube-now-playing" aria-label={minimized?"Visible YouTube mini player":"YouTube Now Playing"} data-short={shortMode&&!minimized} data-minimized={minimized} aria-modal={!minimized} onKeyDown={event=>{if(!minimized&&shortMode&&(event.key==="ArrowDown"||event.key==="ArrowUp")&&!(event.target instanceof HTMLInputElement)){event.preventDefault();adjacent(event.key==="ArrowDown"?1:-1);}}} onCancel={event => { event.preventDefault(); if(!minimized)minimizePlayer(); }}>
         <header className="youtube-now-header" {...swipe}>
           {minimized?<><strong>{selected.title}</strong><button className="youtube-icon-button" aria-label="Open Now Playing" title="Expand video" onClick={()=>{setMinimized(false);onPresentationChange?.(true);}}><ChevronUp size={22}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={20}/></button></>:<>{!shortMode&&<button className="youtube-icon-button" aria-label="Minimize player" title="Keep visible while browsing" onClick={minimizePlayer}><ChevronDown size={24}/></button>}<strong>{shortMode?"Shorts":"Now Playing"}</strong><button className="youtube-icon-button" aria-label="Video options" aria-expanded={playerMenu} onClick={()=>setPlayerMenu(value=>!value)}><MoreHorizontal size={23}/></button><button className="youtube-icon-button" aria-label="Close player" title="Close video" onClick={closePlayer}><X size={21}/></button></>}
         </header>

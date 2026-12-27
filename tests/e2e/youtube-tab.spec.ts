@@ -217,12 +217,18 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await expect(player.getByRole("button", {name:"Download", exact:true})).toHaveCount(0);
   await player.getByRole("button",{name:"Close player"}).click();
   await expect(page.locator("iframe")).toHaveCount(0);
-  await nav("Downloads").click();
   const videoMini=page.getByRole("region",{name:"Video player"});
-  await expect(videoMini).toBeVisible();
-  await videoMini.getByRole("button",{name:"Open Now Playing",exact:true}).click();
+  await expect(videoMini).toHaveCount(0);
+  await nav("YouTube").click();
+  await page.getByRole("button",{name:"Watch Video focus fixture (result 1)"}).click();
   await expect(player.locator("iframe")).toHaveAttribute("src", /[&?]start=10(?:&|$)/);
-  await player.getByRole("button",{name:"Close player"}).click();
+  await player.getByRole("button",{name:"Minimize player"}).click();
+  await expect(dock.locator("iframe")).toBeVisible();
+  await dock.getByRole("button",{name:"Close player"}).click();
+  await expect(dock).toHaveCount(0);
+  await expect(videoMini).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await nav("Downloads").click();
   await page.getByRole("button",{name:"Play "+title,exact:true}).click();
   await expect(videoMini).toHaveCount(0);
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -249,7 +255,7 @@ test("YouTube privacy information is on a dedicated reading page",async({page})=
 });
 
 
-test("browser Back dismisses video without leaving YouTube; Enter submits and Shorts has no duplicate player chrome",async({page,baseURL},info)=>{
+test("browser Back and dialog cancel keep the visible video playing; Enter submits and Shorts has no duplicate player chrome",async({page,baseURL},info)=>{
   const origin=new URL(baseURL!).origin;
   const searchQueries:string[]=[];
   await page.context().route("**/*",async route=>{
@@ -278,11 +284,25 @@ test("browser Back dismisses video without leaving YouTube; Enter submits and Sh
   await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe("video");
   expect(await player.evaluate(el=>el.matches(":modal"))).toBe(true);
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
-  await page.goBack();
+  // Android Back can dispatch a dialog cancel instead of a browser popstate.
+  // Escape exercises the actual native dialog cancel path in Chromium.
+  await player.locator("iframe").evaluate(el=>el.setAttribute("data-back-instance","same"));
+  await page.keyboard.press("Escape");
   const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
-  await expect(dock.locator("iframe")).toBeVisible();
+  await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
+  await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await expect(page).toHaveURL(origin+"/youtube");
+  await expect(page.getByRole("region",{name:"Video player"})).toHaveCount(0);
+  await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe(null);
+  await dock.getByRole("button",{name:"Open Now Playing"}).click();
+  await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe("video");
+  await page.goBack();
+  await expect(dock.locator("iframe")).toHaveAttribute("data-back-instance","same");
+  await expect(dock.getByRole("group",{name:"Mini video controls"}).getByRole("button",{name:"Pause",exact:true})).toBeVisible();
   await expect(page).toHaveURL(origin+"/youtube");
   await dock.getByRole("button",{name:"Close player",exact:true}).click();
+  await expect(dock).toHaveCount(0);
+  await expect(page.getByRole("region",{name:"Video player"})).toHaveCount(0);
   const search=page.getByRole("textbox",{name:"Search YouTube"});
   await search.fill("test query");await search.press("Enter");
   await expect(page.getByRole("heading",{name:"Results for “test query”"})).toBeVisible();
