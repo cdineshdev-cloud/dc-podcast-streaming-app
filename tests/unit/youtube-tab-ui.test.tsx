@@ -62,7 +62,7 @@ it("explicit metadata approval is required for an official no-autoplay visible i
   await screen.findByText("Embedded playback is unavailable for this video.");
   expect(rendered.container.querySelector("iframe")).toBeNull();
   fetchMock.mockResolvedValueOnce(Response.json({ id: synthetic, title: "Synthetic fixture", approved: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Close player" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Close player" }));
   openLink();
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await waitFor(() => expect(rendered.container.querySelector("iframe")).not.toBeNull());
@@ -167,4 +167,18 @@ it("shows loading rather than disabled and reuses a supplied available status",(
   expect(screen.getByRole("button",{name:"Retry"})).toBeEnabled();
   view.rerender(<YoutubePanel availability={{visible:true,available:true,checking:false,refresh:retry}}/>);
   expect(screen.getByLabelText("Search YouTube")).toBeEnabled();
+});
+
+it("reveals the next 12 cards without another provider request",async()=>{
+  state.payload={visible:true,available:true};
+  const items=Array.from({length:24},(_,i)=>({id:"more"+String(i+1).padStart(7,"0"),title:"More fixture "+(i+1),channel:"Fixture"}));
+  feedMock.mockResolvedValue(Response.json({results:items}));
+  render(<YoutubeTab/>);
+  expect(await screen.findByRole("button",{name:"Watch More fixture 12 (result 12)"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Watch More fixture 13 (result 13)"})).toBeNull();
+  fireEvent.click(screen.getByRole("button",{name:"Show more"}));
+  expect(screen.getByRole("button",{name:"Watch More fixture 24 (result 24)"})).toBeVisible();
+  expect(screen.queryByRole("button",{name:"Show more"})).toBeNull();
+  expect(feedMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock).not.toHaveBeenCalled();
 });

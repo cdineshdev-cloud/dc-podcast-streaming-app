@@ -365,7 +365,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   const { canPrevious, canNext } = queueNavigation(queue, current?.id);
   useEffect(() => {
     if (!current || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
-    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.description, artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: current.title, artist: "Pod", album: current.playlistTitle || "Pod", artwork: current.coverUrl ? [{ src: current.coverUrl }] : [] });
     // Mirror the in-app queue controls: hardware/lock-screen Next/Previous
     // must not advertise a registered no-op at either end. Queue replacement
     // can change availability even when the current episode is unchanged.

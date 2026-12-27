@@ -38,6 +38,7 @@ export interface Episode {
   id: string;
   podcastId: string;
   playlistId: string;
+  playlistTitle?: string; // listener presentation only
   title: string;
   description: string;
   audioUrl: string;

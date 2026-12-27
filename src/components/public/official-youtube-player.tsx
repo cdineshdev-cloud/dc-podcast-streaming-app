@@ -1,6 +1,7 @@
 "use client";
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize } from "lucide-react";
 import { registerYoutubeStop } from "@/lib/media-focus";
+import { formatTime, formatDate } from "@/lib/format";
 import { rememberYoutubePosition } from "@/lib/youtube-link";
 import { useEffect, useRef, useState } from "react";
 import { makeStudyDesktopPodState, type StudyDesktopPlayerCommand, type StudyDesktopVideoState } from "@/lib/study-desktop-embed";
@@ -22,13 +23,13 @@ function loadApi():Promise<Api>{
   const deadline=Date.now()+10000;
   let script=document.querySelector<HTMLScriptElement>('script[data-pod-youtube-api]');
   if(!script){script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;script.dataset.podYoutubeApi="true";document.head.append(script);}
-  const tick=()=>{if(w.YT?.Player){resolve(w.YT);return;}if(Date.now()>=deadline){reject(new Error("YouTube controls unavailable"));return;}window.setTimeout(tick,100);};
+  const tick=()=>{if(w.YT?.Player){resolve(w.YT);return;}if(typeof window==="undefined"||w.closed||Date.now()>=deadline){reject(new Error("YouTube controls unavailable"));return;}w.setTimeout(tick,100);};
   tick();
  }).catch(error=>{apiPromise=null;throw error;});
  return apiPromise;
 }
 const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[]});
-type Props={id:string;title:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
+type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void};
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
@@ -103,10 +104,10 @@ export function OfficialYoutubePlayer(props:Props){
   return()=>{unregister();stop();};
  },[props.id,props.title,props.remote,props.resumeSeconds,props.playWhenVisible]);
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
- const format=(seconds:number)=>{const value=Math.max(0,Math.floor(seconds));return Math.floor(value/60)+":"+String(value%60).padStart(2,"0");};
+ const format=formatTime;
  const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
- return <><div className="youtube-official-frame" ref={container}/>
- <div className="youtube-now-copy"><h2>{props.title}</h2><span>YouTube video · Quality and captions in video settings</span></div>
+ return <><div className="youtube-official-frame" ref={container}/>{!props.short&&<>
+ <div className="youtube-now-copy"><h2>{props.title}</h2><span>{props.channel?props.channel+" · ":""}{props.publishedAt&&Number.isFinite(Date.parse(props.publishedAt))?formatDate(props.publishedAt)+" · ":""}YouTube</span></div>
  {ready&&state.canSeek&&state.durationSeconds!==null&&<div className="youtube-progress"><input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/><div><span>{format(state.elapsedSeconds)}</span><span>−{format(Math.max(0,state.durationSeconds-state.elapsedSeconds))}</span></div></div>}
  <div className="youtube-player-controls" role="group" aria-label="YouTube playback controls">
  <div className="youtube-transport">
@@ -119,6 +120,13 @@ export function OfficialYoutubePlayer(props:Props){
  <div className="youtube-player-options">
  {ready&&state.rates.length>0&&<label>Speed <select aria-label="YouTube playback speed" value={state.rate} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"speed",rate:Number(e.target.value)})}>{state.rates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label>}
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
- </div></div>{notice&&<p role="status">{notice}</p>}</>;
+ </div></div>
+ <div className="youtube-dock-transport" role="group" aria-label="Mini video controls">
+ <button aria-label="Previous video" title="Previous video" disabled={!ready||!props.canPrevious} onClick={()=>send("previous")}><SkipBack size={19}/></button>
+ <button aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={21}/>:<Play size={21}/>}</button>
+ <button aria-label="Next video" title="Next video" disabled={!ready||!props.canNext} onClick={()=>send("next")}><SkipForward size={19}/></button>
+ <span>{format(state.elapsedSeconds)}</span>
+ </div></>}{notice&&<p role="status">{notice}</p>}</>;
 }
+
 

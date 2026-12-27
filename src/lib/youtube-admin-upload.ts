@@ -45,7 +45,7 @@ export async function uploadYoutubeUnlisted({file,title,description,token,signal
   signal.throwIfAborted();
   const auth={Authorization:"Bearer "+token};
   if(!session) {
-    const response=await fetch(uploadEndpoint,{method:"POST",headers:{...auth,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":file.type||"application/octet-stream","X-Upload-Content-Length":String(file.size)},body:JSON.stringify({snippet:{title,description,categoryId:"27"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false,embeddable:true}}),redirect:"error",signal});
+    const response=await fetch(uploadEndpoint,{method:"POST",headers:{...auth,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":file.type||"application/octet-stream","X-Upload-Content-Length":String(file.size)},body:JSON.stringify({snippet:{title,description,categoryId:"27"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false,embeddable:true}}),redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(30000)])});
     if(!response.ok)throw Error(response.status===401||response.status===403?"YouTube did not authorize the upload. Check permission, channel and quota.":"Could not start the YouTube upload. Check YouTube Studio.");
     session={url:validateYoutubeUploadSession(response.headers.get("Location")),file,offset:0};onSession(session);
   }
@@ -58,7 +58,7 @@ export async function uploadYoutubeUnlisted({file,title,description,token,signal
     const end=Math.min(offset+chunkSize,file.size);
     let response:Response;
     try {
-      response=await fetch(session.url,{method:"PUT",headers:{...auth,"Content-Type":file.type||"application/octet-stream","Content-Range":queryStatus?`bytes */${file.size}`:`bytes ${offset}-${end-1}/${file.size}`},body:queryStatus?undefined:file.slice(offset,end),signal,redirect:"follow"});
+      response=await fetch(session.url,{method:"PUT",headers:{...auth,"Content-Type":file.type||"application/octet-stream","Content-Range":queryStatus?`bytes */${file.size}`:`bytes ${offset}-${end-1}/${file.size}`},body:queryStatus?undefined:file.slice(offset,end),signal:AbortSignal.any([signal,AbortSignal.timeout(90_000)]),redirect:"follow"});
     } catch(error) {
       if(signal.aborted)throw error;
       if(++retries>3)throw Error("Upload interrupted. Your selected file is kept. Retry to resume this upload, not create a duplicate.");

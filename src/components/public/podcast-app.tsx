@@ -58,13 +58,22 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const player = usePlayer();
   type View = PublicView | { type: "youtube" };
   const [view, setViewState] = useState<View>({ type: initialView });
+  type RootView = "home"|"search"|"library"|"downloads"|"youtube";
+  type Layer = "audio"|"video";
+  const [rootView,setRootView]=useState<RootView>(initialView);
+  const viewRef=useRef<View>({type:initialView}),rootRef=useRef<RootView>(initialView);
+  const audioOpenRef=useRef(false),videoOpenRef=useRef(false);
+  const closeAudioRef=useRef<()=>void>(()=>{});
+  const closingLayer=useRef<Layer|null>(null),queuedView=useRef<View|null>(null),queuedLayer=useRef<Layer|null>(null);
+  const isRoot=useCallback((next:View): next is {type:RootView}=>["home","search","library","downloads","youtube"].includes(next.type),[]);
   const [activeVideo, setActiveVideo] = useState<YoutubeSelection | null>(null);
   const [catalogVideo, setCatalogVideo] = useState<string | null>(null);
+  const [videoDocked,setVideoDocked]=useState(false);
   const videoController = useRef<YoutubePanelController>(null);
-  const clearVideo = useCallback(() => {setActiveVideo(null);setCatalogVideo(null);}, []);
+  const clearVideo = useCallback(() => {setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
   const youtube = useYoutubeAvailability(true, 20_000, clearVideo);
   useEffect(() => {
-    if (catalogVideo && youtube.available) videoController.current?.open(catalogVideo);
+    if (catalogVideo && youtube.available) videoController.current?.open(catalogVideo,true);
   }, [catalogVideo, youtube.available]);
   const handleVideoSelected = useCallback((video: YoutubeSelection) => {setActiveVideo(video);setCatalogVideo(null);}, []);
   const playCatalogVideo = (episode: Episode) => {
@@ -72,22 +81,55 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   };
   useEffect(() => subscribePodAudioIntent(clearVideo), [clearVideo]);
   const setView = useCallback((next: View) => {
-    setViewState(next);
-    // Stay in the same audio provider across Home and YouTube.
-    // Preserve the public deep link and normal browser Back/Forward.
-    if (!embedded) {
-      const path = window.location.pathname;
-      if (next.type === "youtube" && path === "/") window.history.pushState(null, "", "/youtube");
-      else if (next.type !== "youtube" && path === "/youtube") window.history.pushState(null, "", "/");
+    if(closingLayer.current){queuedView.current=next;return;}
+    if(JSON.stringify(viewRef.current)===JSON.stringify(next))return;
+    viewRef.current=next;setViewState(next);
+    if(isRoot(next)){rootRef.current=next.type;setRootView(next.type);}
+    if(!embedded){
+      const path=next.type==="youtube"?"/youtube":"/";
+      const href=next.type==="downloads"&&window.location.pathname==="/"&&new URLSearchParams(window.location.search).get("view")==="downloads"?window.location.href:path;
+      window.history.pushState({...window.history.state,podView:next,podRoot:rootRef.current,podLayer:null,podDepth:Number(window.history.state?.podDepth||0)+1},"",href);
     }
-  }, [embedded]);
+  }, [embedded,isRoot]);
+  const syncLayer=useCallback((layer:Layer,open:boolean)=>{
+    if(embedded)return;
+    const prior=window.history.state;
+    if(open&&closingLayer.current){queuedLayer.current=layer;return;}
+    if(open&&prior?.podLayer!==layer)window.history.pushState({...prior,podView:viewRef.current,podRoot:rootRef.current,podLayer:layer},"",window.location.href);
+    else if(!open&&prior?.podLayer===layer&&!closingLayer.current){closingLayer.current=layer;window.history.back();}
+  },[embedded]);
+  const onVideoPresentation=useCallback((open:boolean)=>{
+    if(videoOpenRef.current===open)return;
+    videoOpenRef.current=open;syncLayer("video",open);
+  },[syncLayer]);
+  const expanded=Boolean(player.expanded&&player.current);
+  const toggleAudioExpanded=player.toggleExpanded;
+  useEffect(()=>{
+    closeAudioRef.current=()=>{if(audioOpenRef.current)toggleAudioExpanded();};
+    if(audioOpenRef.current!==expanded){audioOpenRef.current=expanded;syncLayer("audio",expanded);}
+  },[expanded,toggleAudioExpanded,syncLayer]);
   useEffect(() => {
     if (embedded) return;
-    const change = () => setViewState({type:window.location.pathname === "/youtube" ? "youtube" : "home"});
+    window.history.replaceState({...window.history.state,podView:viewRef.current,podRoot:rootRef.current,podLayer:null,podDepth:0},"",window.location.href);
+    const change = (event:PopStateEvent) => {
+      const state=event.state;
+      const wasClosing=closingLayer.current;closingLayer.current=null;
+      const next:View=state?.podView&&["home","search","library","downloads","youtube","playlist","podcast","offlinePlaylist"].includes(state.podView.type)?state.podView:{type:window.location.pathname==="/youtube"?"youtube":"home"};
+      if(videoOpenRef.current&&state?.podLayer!=="video"&&(!wasClosing||wasClosing==="video")){videoOpenRef.current=false;videoController.current?.back();}
+      if(audioOpenRef.current&&state?.podLayer!=="audio"&&(!wasClosing||wasClosing==="audio"))closeAudioRef.current();
+      viewRef.current=next;setViewState(next);
+      const root:RootView=["home","search","library","downloads","youtube"].includes(state?.podRoot)?state.podRoot:isRoot(next)?next.type:"home";
+      rootRef.current=root;setRootView(root);
+      const deferredView=queuedView.current;queuedView.current=null;
+      const deferredLayer=queuedLayer.current;queuedLayer.current=null;
+      if(deferredView)setView(deferredView);
+      if(deferredLayer&&((deferredLayer==="video"&&videoOpenRef.current)||(deferredLayer==="audio"&&audioOpenRef.current)))syncLayer(deferredLayer,true);
+    };
     window.addEventListener("popstate", change);
     return () => window.removeEventListener("popstate", change);
-  }, [embedded]);
+  }, [embedded,isRoot,setView,syncLayer]);
   const openYoutube = () => setView({ type: "youtube" });
+  const backFromDetail=()=>{if(!embedded&&window.history.state?.podDepth>0&&window.history.state?.podView?.type===view.type)window.history.back();else setView({type:rootView});};
   const pauseForVideo = () => {
     claimYoutube();
     // setPlayback(false) pauses immediately and cancels pending audio play.
@@ -233,7 +275,8 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   }, [catalog.playlists, searchText]);
 
   function episodeList(items: Episode[], emptyTitle = "Nothing here yet", emptyText = "New episodes will appear here.") {
-    return items.length ? <div className="episode-list">{items.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={items} embedded={embedded} onYoutube={playCatalogVideo} youtubeAvailable={youtube.visible && youtube.available} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
+    const mediaItems=items.map(episode=>({...episode,playlistTitle:catalog.playlists.find(playlist=>playlist.id===episode.playlistId)?.title}));
+    return items.length ? <div className="episode-list">{mediaItems.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={mediaItems} embedded={embedded} onYoutube={playCatalogVideo} youtubeAvailable={youtube.visible && youtube.available} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
   }
 
   function renderHome() {
@@ -254,7 +297,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
 
   function renderSearch() {
     const hasQuery = Boolean(searchText.trim());
-    return <><div className="page-title"><span className="eyebrow">Find your next lesson</span><h1>Search</h1></div><label className="search-box"><Search /><span className="sr-only">Search podcasts and episodes</span><input autoFocus value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search Tamil or English titles…" /></label>{hasQuery ? <div className="search-results">{podcastSearch.length ? <Section title="Podcasts"><div className="card-grid compact">{podcastSearch.map((podcast) => <CatalogCard key={podcast.id} {...podcast} meta={`${podcast.episodeCount} episodes`} onOpen={() => setView({ type: "podcast", podcastId: podcast.id })} />)}</div></Section> : null}{playlistSearch.length ? <Section title="Playlists"><div className="card-grid compact">{playlistSearch.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section> : null}<Section title="Episodes">{episodeList(openEpisodeSearch, "No matching episodes", "Try a shorter or different phrase.")}</Section></div> : <EmptyState title="Search everything" text="Podcast titles, playlists, episodes and descriptions are searchable." />}</>;
+    return <><div className="page-title"><span className="eyebrow">Find your next lesson</span><h1>Search</h1></div><label className="search-box"><Search /><span className="sr-only">Search podcasts and episodes</span><input autoFocus value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search Tamil or English titles…" /></label>{hasQuery ? <div className="search-results">{podcastSearch.length ? <Section title="Podcasts"><div className="card-grid compact">{podcastSearch.map((podcast) => <CatalogCard key={podcast.id} {...podcast} meta={`${podcast.episodeCount} episodes`} onOpen={() => setView({ type: "podcast", podcastId: podcast.id })} />)}</div></Section> : null}{playlistSearch.length ? <Section title="Playlists"><div className="card-grid compact">{playlistSearch.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section> : null}<Section title="Episodes">{episodeList(openEpisodeSearch, "No matching episodes", "Try a shorter or different phrase.")}</Section></div> : <EmptyState title="Search Pod playlists &amp; episodes" text="Podcast titles, playlists, episodes and descriptions are searchable." />}</>;
   }
 
   function renderLibrary() {
@@ -289,7 +332,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
       description: track.title, episodeNumber: index + 1, order: index + 1,
     }));
     return <section className="content-section playlist-view" aria-labelledby="offline-playlist-title">
-      <button className="playlist-back" onClick={() => setView({ type: "downloads" })}><ArrowLeft aria-hidden="true" /> Downloads</button>
+      <button className="playlist-back" onClick={backFromDetail}><ArrowLeft aria-hidden="true" /> Downloads</button>
       <div className="section-heading"><div><h1 id="offline-playlist-title" className="home-playlists-title">{playlist?.title ?? "Offline playlist"}</h1>
       {playlist && saved.length < playlist.tracks.length ? <p>{saved.length} of {playlist.tracks.length} episodes available offline</p> : null}</div></div>
       {episodeList(episodes, "No episodes saved", "Download the playlist again when you’re online.")}
@@ -314,7 +357,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     const activeBatch = batch?.id === playlistId ? batch : null;
     const notice = batchNotice?.id === playlistId ? batchNotice.text : null;
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
-      <button className="playlist-back" onClick={() => setView({ type: "home" })}><ArrowLeft aria-hidden="true" /> Playlists</button>
+      <button className="playlist-back" onClick={backFromDetail}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
       {offline.tracks.length ? <div className="playlist-download-controls">
         {ready && !activeBatch ? (
@@ -329,15 +372,15 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   }
 
   const visibleNav = navItems;
-  const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
+  const navView = view.type === "offlinePlaylist" ? "downloads" : view.type==="playlist"||view.type==="podcast"?rootView:view.type;
   const content = view.type === "youtube" ? null : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
-    <div className={player.current || activeVideo ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo || catalogVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={handleVideoSelected} onVideoUnavailable={clearVideo} onBack={() => setView({type:"home"})} />}</div></main>
+    <div className={(player.current || activeVideo ? "app-shell has-player" : "app-shell")+(videoDocked?" has-video-dock":"")}>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><a href="/youtube/privacy">Privacy &amp; terms</a><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker listener /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo || catalogVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={handleVideoSelected} onVideoUnavailable={clearVideo} onDockChange={setVideoDocked} onPresentationChange={onVideoPresentation} onBack={() => setView({type:"home"})} />}</div></main>
       <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
-      {activeVideo ? <section className="mini-player youtube-mini" aria-label="Video player"><button className="now-playing-summary" aria-label="Open Now Playing" aria-haspopup="dialog" onClick={() => videoController.current?.open(activeVideo.id)}><span className="youtube-mini-art"><PlaySquare /></span><span><strong>{activeVideo.title}</strong><small>YouTube · Open video</small></span></button><button className="youtube-mini-open" aria-label="Open video player" onClick={() => videoController.current?.open(activeVideo.id)}><PlaySquare /></button><button className="youtube-mini-dismiss" aria-label="Dismiss video" onClick={clearVideo}>×</button></section> : <><MiniPlayer /><NowPlaying /></>}
+      {activeVideo ? (!videoDocked&&<section className="mini-player youtube-mini" aria-label="Video player"><button className="now-playing-summary" aria-label="Open Now Playing" aria-haspopup="dialog" onClick={() => videoController.current?.open(activeVideo.id)}><span className="youtube-mini-art"><PlaySquare /></span><span><strong>{activeVideo.title}</strong><small>YouTube · Open video</small></span></button><button className="youtube-mini-open" aria-label="Open video player" onClick={() => videoController.current?.open(activeVideo.id)}><PlaySquare /></button><button className="youtube-mini-dismiss" aria-label="Dismiss video" onClick={clearVideo}>×</button></section>) : <><MiniPlayer /><NowPlaying /></>}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Pause, Play, ThumbsDown, ThumbsUp, Trash2, X } from "lucide-react";
-import { formatTime } from "@/lib/format";
+import { displayEpisodeDescription, formatTime } from "@/lib/format";
 import { usePlayer } from "@/components/player/player-provider";
 import type { Episode } from "@/types/podcast";
 
@@ -10,6 +10,7 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable }: { ep
   // The catalogue can replace a recording while the previous revision stays
   // available offline. Match the exact media identity, just like playEpisode.
   const video = Boolean(episode.youtubeVideoId);
+  const description=displayEpisodeDescription(episode.title,episode.description);
   const isCurrent = !video && player.current?.id === episode.id && player.current.audioUrl === episode.audioUrl;
   const state = player.states[episode.id];
   const downloaded = player.downloads.some((item) => item.episodeId === episode.id && item.audioUrl === episode.audioUrl);
@@ -26,7 +27,7 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable }: { ep
           <span className="episode-number">{episode.episodeNumber}</span>
           <h3>{episode.title}</h3>
         </div>
-        {episode.description.trim() !== episode.title.trim() ? <p>{episode.description}</p> : null}
+        {description ? <p>{description}</p> : null}
         <div className="episode-meta"><span>{formatTime(episode.duration)}</span>{video ? <span>YouTube · {youtubeAvailable ? "Watch online" : "Unavailable"}</span> : null}{!video && downloaded ? <span className="success-text">Offline ready</span> : null}</div>
         {player.downloadErrors[episode.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[episode.id]}</p> : null}
         {percent > 0 && percent < 95 ? <div className="resume-bar" role="progressbar" aria-label={`Listening progress: ${episode.title}`} aria-valuenow={Math.round(percent)}><span style={{ width: `${percent}%` }} /></div> : null}

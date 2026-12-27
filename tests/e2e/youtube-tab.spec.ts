@@ -87,7 +87,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     await page.getByRole("button",{name:"Watch Recommended podcast fixture (result 1)"}).click();
     await expect(frame).toBeVisible();
     await expect(frame).toHaveAttribute("src", new RegExp("[&?]start=10(?:&|$)"));
-    await expect(page.getByRole("group",{name:"YouTube playback controls"}).getByRole("button",{name:"Play",exact:true})).toBeEnabled();
+    await expect(page.getByRole("group",{name:"YouTube playback controls"}).getByRole("button",{name:"Pause",exact:true})).toBeEnabled();
     await expect(page.getByLabel("Seek YouTube playback")).toHaveValue("10");
     const full=controls.getByRole("button",{name:"Full screen",exact:true});await expect(full).toBeVisible();
     if(await page.evaluate(()=>document.fullscreenEnabled)){await full.click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement?.tagName)).toBe("IFRAME");await page.evaluate(()=>document.exitFullscreen());await expect.poll(()=>page.evaluate(()=>document.fullscreenElement!==null)).toBe(false);await expect(frame).toBeVisible();}
@@ -187,7 +187,28 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   const player=page.getByRole("dialog",{name:"YouTube Now Playing"});
   await expect(player.locator("iframe")).toBeVisible();
   expect(await audio.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await player.getByRole("button",{name:"Pause",exact:true}).click();
+  await expect(player.getByRole("button",{name:"Play",exact:true})).toBeVisible();
   await player.getByRole("button",{name:"Play",exact:true}).click();
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await player.locator("iframe").evaluate(el=>el.setAttribute("data-focus-fixture","same-instance"));
+  await player.getByRole("button",{name:"Minimize player",exact:true}).click();
+  const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
+  await expect(dock).toBeVisible();
+  await expect(dock.locator("iframe")).toHaveAttribute("data-focus-fixture","same-instance");
+  const dockBox=await dock.locator("iframe").boundingBox();expect(dockBox?.width).toBeGreaterThanOrEqual(200);expect(dockBox?.height).toBeGreaterThanOrEqual(200);
+  await nav("Downloads").click();
+  await expect(dock.locator("iframe")).toBeVisible();
+  expect(await audio.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
+  const miniControls=dock.getByRole("group",{name:"Mini video controls"});
+  await expect(miniControls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await miniControls.getByRole("button",{name:"Pause",exact:true}).click();
+  await expect(miniControls.getByRole("button",{name:"Play",exact:true})).toBeVisible();
+  await miniControls.getByRole("button",{name:"Play",exact:true}).click();
+  await expect(miniControls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await dock.getByRole("button",{name:"Open Now Playing",exact:true}).click();
+  await expect(player.locator("iframe")).toHaveAttribute("data-focus-fixture","same-instance");
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
   await player.getByRole("button",{name:"Forward 10 seconds"}).click();
   await expect(player.getByLabel("Seek YouTube playback")).toHaveValue("10");
@@ -222,4 +243,52 @@ test("YouTube privacy information is on a dedicated reading page",async({page})=
  await expect(page.getByRole("link",{name:"Back to YouTube"})).toHaveAttribute("href","/youtube");
  await expect(page.getByRole("link",{name:"YouTube Terms of Service"})).toHaveAttribute("href","https://www.youtube.com/t/terms");
  await expect(page.getByRole("link",{name:"Google Privacy Policy"})).toHaveAttribute("href","https://policies.google.com/privacy");
+});
+
+
+test("browser Back dismisses video without leaving YouTube; Enter submits and Shorts has no duplicate player chrome",async({page,baseURL},info)=>{
+  const origin=new URL(baseURL!).origin;
+  const searchQueries:string[]=[];
+  await page.context().route("**/*",async route=>{
+    const req=route.request(),url=new URL(req.url());
+    if(url.origin===origin&&url.pathname==="/api/youtube"){
+      if(req.method()==="GET")return route.fulfill({json:{visible:true,available:true}});
+      const payload=req.postDataJSON();
+      if(payload.action==="lookup")return route.fulfill({json:{id:payload.id,title:"Test video",approved:true}});
+      if(payload.action==="search")searchQueries.push(payload.query);
+      return route.fulfill({json:{results:[{id:syntheticId,title:"Browser back fixture",channel:"Fixture"},{id:nextId,title:"Next short fixture",channel:"Fixture"}]}});
+    }
+    if(url.origin==="https://www.youtube.com"&&url.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return 0}getDuration(){return 4500}getPlaybackRate(){return 1}getAvailablePlaybackRates(){return [1]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(){}setPlaybackRate(){}destroy(){}}}`});
+    if(url.origin==="https://www.youtube.com"&&url.pathname.startsWith("/embed/"))return route.fulfill({contentType:"text/html",body:"<p>Synthetic visible player</p>"});
+    return url.origin===origin?route.continue():route.abort();
+  });
+  const nav=page.getByRole("navigation",{name:info.project.name==="mobile-chromium"?"Mobile navigation":"Main navigation"});
+  await page.goto("/");
+  await nav.getByRole("button",{name:"Search",exact:true}).click();
+  await expect(page.getByRole("textbox",{name:"Search podcasts and episodes"})).toBeVisible();
+  await page.goBack();await expect(page.getByRole("heading",{name:"Playlists",exact:true})).toBeVisible();
+  await nav.getByRole("button",{name:"YouTube",exact:true}).click();
+  const card=page.getByRole("button",{name:"Watch Browser back fixture (result 1)"});
+  await expect(card).toBeVisible();await card.click();
+  const player=page.getByRole("dialog",{name:"YouTube Now Playing"});
+  await expect(player.locator("iframe")).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>history.state?.podLayer)).toBe("video");
+  expect(await player.evaluate(el=>el.matches(":modal"))).toBe(true);
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await page.goBack();
+  const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
+  await expect(dock.locator("iframe")).toBeVisible();
+  await expect(page).toHaveURL(origin+"/youtube");
+  await dock.getByRole("button",{name:"Close player",exact:true}).click();
+  const search=page.getByRole("textbox",{name:"Search YouTube"});
+  await search.fill("test query");await search.press("Enter");
+  await expect(page.getByRole("heading",{name:"Results for “test query”"})).toBeVisible();
+  expect(searchQueries).toContain("test query");
+  await page.getByRole("button",{name:"Shorts",exact:true}).click();
+  await card.click();
+  await expect(player).toHaveAttribute("data-short","true");
+  await expect(player.locator("iframe")).toBeVisible();
+  await expect(player.getByRole("group",{name:"YouTube playback controls"})).toHaveCount(0);
+  await page.goBack();await expect(player).toHaveCount(0);
+  await expect(page).toHaveURL(origin+"/youtube");
 });

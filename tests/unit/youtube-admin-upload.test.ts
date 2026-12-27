@@ -1,6 +1,6 @@
 import { afterEach, describe, expect,it, vi } from "vitest";
 import { resumeOffset, uploadYoutubeUnlisted, validateYoutubeUploadSession } from "@/lib/youtube-admin-upload";
-import { assertYoutubeFile, isYoutubeVideo, maxYoutubeAudioBytes, youtubeAudioEncodingArgs } from "@/lib/youtube-audio-video";
+import { assertYoutubeFile, isYoutubeVideo, maxYoutubeAudioBytes, prepareYoutubeVideo, youtubeAudioEncodingArgs } from "@/lib/youtube-audio-video";
 import { episodeSchema } from "@/lib/schemas";
 import { makeOfflinePlaylist } from "@/lib/offline-playlist";
 const sessionUrl="https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=synthetic";
@@ -52,4 +52,17 @@ describe("YouTube admin upload isolation",()=>{
     expect(fetcher.mock.calls[1][1].headers["Content-Range"]).toBe("bytes 4-9/10");
     expect(fetcher.mock.calls.every(([,init])=>init.method==="PUT")).toBe(true);
   });
+});
+
+it("a prepared video bypasses conversion and retains the exact file object",async()=>{
+ const file=new File(["video"],"my-video.mp4",{type:"video/mp4"});
+ expect(await prepareYoutubeVideo(file,"Owned video",undefined,new AbortController().signal,vi.fn())).toBe(file);
+});
+it("recovers a dropped chunk using the same upload session and never starts a duplicate",async()=>{
+ const file=new File(["test"],"video.mp4",{type:"video/mp4"});
+ const fetcher=vi.fn().mockResolvedValueOnce(new Response("",{headers:{Location:sessionUrl}})).mockResolvedValueOnce(new Response(null,{status:308})).mockRejectedValueOnce(new Error("connection reset")).mockResolvedValueOnce(new Response(null,{status:308})).mockResolvedValueOnce(Response.json({id:"synthetic01"}));
+ vi.stubGlobal("fetch",fetcher);
+ expect(await uploadYoutubeUnlisted({file,title:"Owned video",description:"Fixture",token:"token",signal:new AbortController().signal,progress:vi.fn(),onSession:vi.fn()})).toBe("synthetic01");
+ expect(fetcher.mock.calls.filter(([,init])=>init.method==="POST")).toHaveLength(1);
+ expect(fetcher.mock.calls[3][1].headers["Content-Range"]).toBe("bytes */4");
 });

@@ -450,3 +450,10 @@
 .pod-device-storage summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:4px 0;font-weight:650}
 .pod-device-storage p{line-height:1.5;max-width:70ch}
 @media(max-width:350px){:root .app-shell .pod-audio-now .player-options label{padding:5px 6px;font-size:11px;gap:2px}:root .app-shell .pod-audio-now .player-options select{max-width:66px}}
+
+
+/* Clean separation from focus rings and compact visible skip labels. */
+.app-shell .search-box{margin-bottom:18px}
+.app-shell .full-controls button{position:relative}
+.app-shell .full-controls button small{position:absolute;font-size:8px;font-weight:800;line-height:1;pointer-events:none}
+.app-shell .now-playing .player-options label{white-space:nowrap;min-width:0;gap:4px}

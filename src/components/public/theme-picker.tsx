@@ -14,7 +14,7 @@ const options: Record<PodTheme, { title: string; swatch: [string, string, string
   system: { title: "System", swatch: ["#f4f7f4", "#090c0a", "#98a49d"] },
 };
 
-export function ThemePicker({ showLabel = false }: { showLabel?: boolean }) {
+export function ThemePicker({ showLabel = false, listener = false }: { showLabel?: boolean; listener?: boolean }) {
   const { theme, setTheme } = useTheme();
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -28,7 +28,8 @@ export function ThemePicker({ showLabel = false }: { showLabel?: boolean }) {
       <div className="pod-theme-options">
         {podThemes.map((value) => {
           const option = options[value];
-          const style = { "--swatch-a": option.swatch[0], "--swatch-b": option.swatch[1], "--swatch-c": option.swatch[2] } as CSSProperties;
+          const colors=listener&&value==="light"?["#f7f7fa","#be1848","#ececf2"]:listener&&value==="dark"?["#18181d","#ff7696","#30303c"]:listener&&value==="system"?["#f7f7fa","#ff7696","#18181d"]:option.swatch;
+          const style = { "--swatch-a": colors[0], "--swatch-b": colors[1], "--swatch-c": colors[2] } as CSSProperties;
           const active = theme === value;
           return <button key={value} type="button" aria-label={option.title} aria-pressed={active} onClick={() => setTheme(value)}>
             <span aria-hidden="true" className="pod-theme-swatch" style={style} />
@@ -40,3 +41,4 @@ export function ThemePicker({ showLabel = false }: { showLabel?: boolean }) {
     </dialog>
   </>;
 }
+
