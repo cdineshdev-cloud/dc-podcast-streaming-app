@@ -162,7 +162,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false }: { o
   ])].filter(topic => topic.length >= 2 && topic.length <= 100).slice(0, 6);
   const submitSearch = (value: string) => { if (status.available && !busy && value.trim().length >= 2) { setQuery(value); void request("search", value.trim()); } };
   return <section className="content-section youtube-panel">
-    {!status.visible ? <><p role="status">YouTube is disabled or unavailable.</p><button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
+    {!status.visible ? <><p role="status">{status.checking ? "Checking YouTube availability…" : "YouTube is disabled or unavailable."}</p><button className="playlist-back" onClick={back}><ArrowLeft /> Back to Pod</button></> : <>
       <div className="youtube-discovery-header">
         <div className="youtube-search-area" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSuggesting(false); }}>
           <form className="youtube-form youtube-search-form" onSubmit={event => { event.preventDefault(); submitSearch(query); }}>

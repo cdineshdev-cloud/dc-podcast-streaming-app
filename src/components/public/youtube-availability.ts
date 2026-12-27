@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { YoutubeAvailability } from "@/lib/youtube-link";
 const unavailable: YoutubeAvailability = { visible: false, available: false };
 export function useYoutubeAvailability(enabled: boolean, interval = 120_000, onUnavailable?: () => void) {
-  const [status, setStatus] = useState<YoutubeAvailability>(unavailable);
+  const [status, setStatus] = useState<YoutubeAvailability | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true, controller: AbortController | null = null;
@@ -28,5 +28,6 @@ export function useYoutubeAvailability(enabled: boolean, interval = 120_000, onU
     void check();
     return () => { alive = false; controller?.abort(); window.clearInterval(timer); document.removeEventListener("visibilitychange", check); };
   }, [enabled, interval, onUnavailable]);
-  return enabled ? status : unavailable;
+  // Initial status is unknown until the server responds; never grant access while checking.
+  return { ...(enabled && status ? status : unavailable), checking: enabled && status === null };
 }
