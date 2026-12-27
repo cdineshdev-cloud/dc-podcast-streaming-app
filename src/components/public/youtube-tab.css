@@ -304,7 +304,7 @@ html[data-pod-pip="true"] .app-shell > *:not(.main-content),
 html[data-pod-pip="true"] .main-content > *:not(.content-wrap),
 html[data-pod-pip="true"] .content-wrap > *:not(.youtube-panel),
 html[data-pod-pip="true"] .youtube-panel > *:not(.youtube-now-playing),
-html[data-pod-pip="true"] .youtube-frame-box > *:not(.youtube-official-frame),
+html[data-pod-pip="true"] .youtube-frame-box > *:not(.youtube-official-frame):not(.youtube-player-placeholder),
 html[data-pod-pip="true"] .youtube-now-header,
 html[data-pod-pip="true"] .youtube-now-copy,
 html[data-pod-pip="true"] .youtube-progress,
@@ -320,4 +320,23 @@ html[data-pod-pip="true"] .youtube-official-frame {
   max-width: none !important; max-height: none !important; min-height: 0 !important;
   margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
   box-shadow: none !important; overflow: hidden !important; background: #000 !important;
+}
+@media (max-height: 340px) and (max-width: 540px) {
+  .youtube-now-playing[open] .youtube-now-header,
+  .youtube-now-playing[open] .youtube-now-copy,
+  .youtube-now-playing[open] .youtube-progress,
+  .youtube-now-playing[open] .youtube-player-controls,
+  .youtube-now-playing[open] .youtube-dock-transport,
+  .youtube-now-playing[open] .youtube-frame-box > *:not(.youtube-official-frame):not(.youtube-player-placeholder) { display: none !important; }
+  .youtube-now-playing[open],
+  .youtube-now-playing[open] .youtube-now-body,
+  .youtube-now-playing[open] .youtube-video-current,
+  .youtube-now-playing[open] .youtube-short-current,
+  .youtube-now-playing[open] .youtube-frame-box,
+  .youtube-now-playing[open] .youtube-official-frame {
+    position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important;
+    max-width: none !important; max-height: none !important; min-height: 0 !important;
+    margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+    box-shadow: none !important; overflow: hidden !important; background: #000 !important;
+  }
 }
