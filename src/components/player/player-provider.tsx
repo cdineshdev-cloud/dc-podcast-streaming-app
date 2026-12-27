@@ -13,9 +13,11 @@ import {
   setPreference,
   setReaction,
 } from "@/lib/listener-store";
-import type { DownloadRecord, Episode, ListenerEpisodeState, Reaction } from "@/types/podcast";
+import type { DownloadRecord, Episode, ListenerEpisodeState, Playlist, Reaction } from "@/types/podcast";
 import { claimPodAudio, isYoutubeOwner } from "@/lib/media-focus";
 import { queueNavigation } from "./playback-controls";
+
+import { canDownloadEpisode, emptyPolicy, isOnlineOnly, readOnlineOnlyPolicy, rememberOnlineOnlyPolicy, updateOnlineOnlyPolicy } from "@/lib/playlist-availability";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
 
@@ -45,6 +47,9 @@ interface PlayerContextValue {
   toggleRepeat: () => void;
   toggleExpanded: () => void;
   react: (episodeId: string, reaction: Exclude<Reaction, null>) => Promise<void>;
+  canDownload: (episode: Episode) => boolean;
+  isOnlineOnly: (episode: Episode) => boolean;
+  updateAvailability: (playlists: Playlist[], episodes: Episode[]) => void;
   download: (episode: Episode) => Promise<boolean>;
   cancelDownload: (episodeId: string) => void;
   downloadErrors: Record<string, string>;
@@ -88,7 +93,10 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   const [states, setStates] = useState<Record<string, ListenerEpisodeState>>({});
   const [downloads, setDownloads] = useState<DownloadRecord[]>([]);
   const persistenceRequested = useRef(false);
-  const pendingDownloads = useRef(new Map<string, { url: string; promise: Promise<boolean>; controller: AbortController }>());
+  const policyRef = useRef(emptyPolicy);
+  const [policy, setPolicy] = useState(emptyPolicy);
+  const policyLoaded = useRef(false);
+  const pendingDownloads = useRef(new Map<string, { episode: Episode; url: string; promise: Promise<boolean>; controller: AbortController }>());
   const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({});
   const [downloadProgress, setDownloadProgress] = useState<Record<string, number>>({});
 
@@ -132,6 +140,39 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     }
   }, []);
 
+  const updateAvailability = useCallback((playlists: Playlist[], episodes: Episode[]) => {
+    const prior = policyLoaded.current ? policyRef.current : readOnlineOnlyPolicy();
+    policyLoaded.current = true;
+    const next = updateOnlineOnlyPolicy(prior, playlists, episodes);
+    if (JSON.stringify(next) !== JSON.stringify(policyRef.current)) {
+      policyRef.current = next;
+      setPolicy(next);
+      rememberOnlineOnlyPolicy(next);
+    }
+    for (const pending of pendingDownloads.current.values()) {
+      if (isOnlineOnly(next, pending.episode)) pending.controller.abort();
+    }
+    const active = source.current;
+    const audio = audioRef.current;
+    if (selected.current && isOnlineOnly(next, selected.current) && audio && (active?.object || pendingLoad.current !== null)) {
+      ++generation.current;
+      ++playCommand.current;
+      pendingLoad.current = null;
+      wantsPlay.current = false;
+      journal(audio);
+      source.current = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (active?.object) URL.revokeObjectURL(active.url);
+      clearWaiting();
+      setPlaying(false); setLoading(false);
+      setPlaybackError("This playlist is online only. Tap Play to stream.");
+    }
+  }, [clearWaiting, journal]);
+  const canDownload = useCallback((episode: Episode) => canDownloadEpisode(policy, episode), [policy]);
+  const onlineOnly = useCallback((episode: Episode) => isOnlineOnly(policy, episode), [policy]);
+
   const loadEpisode = useCallback(async (episode: Episode) => {
     if (episode.youtubeVideoId || !episode.audioUrl) return;
     const audio = audioRef.current;
@@ -161,7 +202,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
 
     try {
       const [playable, saved] = await Promise.all([
-        getPlayableUrl(episode.audioUrl).catch(() => ({ url: episode.audioUrl, revoke: false })),
+        (isOnlineOnly(policyRef.current, episode) ? Promise.resolve({ url: episode.audioUrl, revoke: false }) : getPlayableUrl(episode.audioUrl)).catch(() => ({ url: episode.audioUrl, revoke: false })),
         getEpisodeState(episode.id).catch(() => undefined),
       ]);
       if (token !== generation.current || audioRef.current !== audio) {
@@ -272,13 +313,14 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   }, [states]);
 
   const download = useCallback((episode: Episode): Promise<boolean> => {
-    if (episode.youtubeVideoId || !episode.audioUrl) return Promise.resolve(false);
+    if (!canDownloadEpisode(policyRef.current, episode)) return Promise.resolve(false);
     const pending = pendingDownloads.current.get(episode.id);
     if (pending) return pending.url === episode.audioUrl ? pending.promise : Promise.resolve(false);
     const controller = new AbortController();
     const promise = Promise.resolve().then(async () => {
       try {
         controller.signal.throwIfAborted();
+        if (!canDownloadEpisode(policyRef.current, episode)) return false;
         setDownloadErrors((value) => {
           const next = { ...value }; delete next[episode.id]; return next;
         });
@@ -306,7 +348,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
         });
       }
     });
-    pendingDownloads.current.set(episode.id, { url: episode.audioUrl, promise, controller });
+    pendingDownloads.current.set(episode.id, { episode, url: episode.audioUrl, promise, controller });
     return promise;
   }, []);
 
@@ -416,8 +458,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
     playEpisode, togglePlay, setPlayback, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
     toggleRepeat: () => setRepeat((value) => !value), toggleExpanded: () => setExpanded((value) => !value),
-    react, download, cancelDownload, removeDownload, setSleepTimer,
-  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer]);
+    react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, isOnlineOnly: onlineOnly, updateAvailability,
+  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, onlineOnly, updateAvailability]);
 
   const progress = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
   return (

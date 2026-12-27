@@ -212,6 +212,9 @@ test("one shared player switches between cached Pod audio and visible YouTube wi
   await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
   await player.getByRole("button",{name:"Forward 10 seconds"}).click();
   await expect(player.getByLabel("Seek YouTube playback")).toHaveValue("10");
+  await expect(player.getByRole("region", {name:"Up next"})).toBeVisible();
+  await expect(player.getByRole("button", {name:"Copy link", exact:true})).toBeVisible();
+  await expect(player.getByRole("button", {name:"Download", exact:true})).toHaveCount(0);
   await player.getByRole("button",{name:"Close player"}).click();
   await expect(page.locator("iframe")).toHaveCount(0);
   await nav("Downloads").click();
@@ -291,4 +294,57 @@ test("browser Back dismisses video without leaving YouTube; Enter submits and Sh
   await expect(player.getByRole("group",{name:"YouTube playback controls"})).toHaveCount(0);
   await page.goBack();await expect(player).toHaveCount(0);
   await expect(page).toHaveURL(origin+"/youtube");
+});
+
+test("watch page has actual next items, copy link and orientation-respecting fullscreen", async ({page,baseURL}, info) => {
+  const origin=new URL(baseURL!).origin;
+  await page.context().route("**/*", async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin===origin&&url.pathname==="/api/youtube"){
+      if(route.request().method()==="GET")return route.fulfill({json:{visible:true,available:true}});
+      const payload=route.request().postDataJSON();
+      return route.fulfill({json:payload.action==="lookup"?{id:payload.id,title:payload.id===syntheticId?"Watch fixture":"Next fixture",approved:true}:{results:[{id:syntheticId,title:"Watch fixture",channel:"Fixture"},{id:nextId,title:"Next fixture",channel:"Fixture"}]}});
+    }
+    if(url.origin==="https://www.youtube.com"&&url.pathname==="/iframe_api")return route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return 25}getDuration(){return 100}getPlaybackRate(){return 1}getAvailablePlaybackRates(){return [1]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(){}setPlaybackRate(){}destroy(){}}}`});
+    if(url.origin==="https://www.youtube.com"&&url.pathname.startsWith("/embed/")) return route.fulfill({contentType:"text/html",body:"<p>Local synthetic frame</p>"});
+    return url.origin===origin?route.continue():route.abort();
+  });
+  await page.context().grantPermissions(["clipboard-read","clipboard-write"],{origin});
+  if(info.project.name==="mobile-chromium")await page.setViewportSize({width:390,height:844});
+  await page.goto("/youtube");
+  await page.getByRole("button",{name:"Watch Watch fixture (result 1)"}).click();
+  const player=page.getByRole("dialog",{name:"YouTube Now Playing"});
+  const iframe=player.locator("iframe");
+  await expect(iframe).toBeVisible();
+  await expect(player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"})).toBeVisible();
+  await player.getByRole("button",{name:"Copy link",exact:true}).click();
+  await expect(player.getByText("Link copied")).toBeVisible();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe("https://www.youtube.com/watch?v="+syntheticId);
+  await player.locator(".youtube-now-body").evaluate(el=>el.scrollTop=0);
+  // Native Fullscreen API: no orientation lock calls. The frame follows the viewport.
+  await player.getByRole("button",{name:"Full screen",exact:true}).click();
+  await expect.poll(()=>iframe.evaluate(el=>document.fullscreenElement===el)).toBe(true);
+  const dimensions=await iframe.boundingBox();
+  expect(dimensions!.width).toBeGreaterThanOrEqual(200);
+  expect(dimensions!.height).toBeGreaterThanOrEqual(200);
+  if(info.project.name==="mobile-chromium"){
+    expect(dimensions!.height).toBeGreaterThan(dimensions!.width);
+    // Chromium forbids window resizing in native fullscreen. Emulate device
+    // rotation rather than changing the fullscreen browser window bounds.
+    const cdp=await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setDeviceMetricsOverride",{width:844,height:390,deviceScaleFactor:1,mobile:true,screenOrientation:{type:"landscapePrimary",angle:90}});
+    await expect.poll(async()=>{const b=await iframe.boundingBox();return b!.width>b!.height;}).toBe(true);
+    await page.evaluate(()=>document.exitFullscreen());
+    await page.setViewportSize({width:844,height:390});
+    await player.getByRole("button",{name:"Full screen",exact:true}).click();
+    await expect.poll(()=>iframe.evaluate(el=>document.fullscreenElement===el)).toBe(true);
+    await expect.poll(async()=>{const b=await iframe.boundingBox();return b!.width>b!.height;}).toBe(true);
+  }
+  await page.evaluate(()=>document.exitFullscreen());
+  await player.getByRole("button",{name:"Minimize player",exact:true}).click();
+  const dock=page.getByRole("dialog",{name:"Visible YouTube mini player"});
+  await expect(dock.locator(".pod-playback-strip>span")).toHaveAttribute("style", /width: 25%/);
+  await dock.getByRole("button",{name:"Open Now Playing",exact:true}).click();
+  await player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"}).click();
+  await expect(player.locator("iframe[title='Next fixture']")).toBeVisible();
 });

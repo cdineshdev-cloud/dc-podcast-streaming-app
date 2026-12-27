@@ -1,9 +1,10 @@
-import type { DownloadRecord, Episode, OfflinePlaylist } from "@/types/podcast";
+import type { DownloadRecord, Episode, OfflinePlaylist, Playlist } from "@/types/podcast";
 
-export function makeOfflinePlaylist(playlist: { id: string; title: string }, episodes: readonly Episode[]): OfflinePlaylist {
+export function makeOfflinePlaylist(playlist: Pick<Playlist, "id" | "title" | "availability">, episodes: readonly Episode[]): OfflinePlaylist {
+  if (playlist.availability === "online-only") return { id: playlist.id, title: playlist.title, tracks: [] };
   const tracks = new Map<string, OfflinePlaylist["tracks"][number]>();
   for (const episode of episodes) {
-    if (episode.status !== "published" || episode.youtubeVideoId || !episode.audioUrl || tracks.has(episode.id)) continue;
+    if (episode.status !== "published" || episode.playlistAvailability === "online-only" || episode.youtubeVideoId || !episode.audioUrl || tracks.has(episode.id)) continue;
     const { id, title, audioUrl, duration } = episode;
     tracks.set(id, { id, title, audioUrl, duration });
   }

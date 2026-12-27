@@ -7,6 +7,8 @@ import { CoverArt } from "@/components/public/cover-art";
 import { displayEpisodeDescription, formatTime } from "@/lib/format";
 import { usePlaybackScrub } from "./use-playback-scrub";
 import { displayRemainingTime, queueNavigation } from "./playback-controls";
+import { CopyLink, useMinimizeSwipe } from "./watch-ui";
+import { makeEpisodePodLink } from "@/lib/episode-pod-link";
 
 export function NowPlaying() {
   const player = usePlayer();
@@ -24,6 +26,7 @@ export function NowPlaying() {
     dialog.showModal();
     return () => dialog.close();
   }, [isOpen]);
+  const swipe = useMinimizeSwipe(closePlayer, isOpen);
   if (!isOpen || !player.current) return null;
   function closePlayer() {
     dialogRef.current?.close();
@@ -32,15 +35,18 @@ export function NowPlaying() {
   const reaction = player.states[player.current.id]?.reaction;
   const description=displayEpisodeDescription(player.current.title,player.current.description);
   const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id && item.audioUrl === player.current?.audioUrl);
+  const shareUrl = player.current.playlistId ? makeEpisodePodLink(player.current.id) : null;
+  const index = queue.findIndex(item => item.id === currentId);
+  const upNext = index >= 0 ? queue.slice(index + 1) : [];
   return (
     <dialog ref={dialogRef} className="now-playing pod-audio-now" data-playing={player.playing} aria-label="Now Playing" aria-modal="true" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
-      <header>
+      <header {...swipe}>
         <button onClick={closePlayer} aria-label="Close Now Playing"><ChevronDown /></button>
         <span>Now Playing</span>
         <ListMusic aria-hidden="true" />
       </header>
       <div className="now-playing-body">
-        <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" />
+        <div className="pod-audio-stage"><CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" /><span className="pod-stage-label">Audio</span></div>
         <div className="now-playing-copy"><h2>{player.current.title}</h2>{description ? <span>{description}</span> : null}</div>
         {player.playbackError ? <p className="episode-download-error" role="status">{player.playbackError}</p> : null}
         <div className="full-progress">
@@ -55,17 +61,25 @@ export function NowPlaying() {
           <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds"><RotateCw /><small aria-hidden="true">10</small></button>
           <button onClick={() => { if (canNext) void player.next(); }} aria-label="Next episode" aria-disabled={!canNext || undefined}><SkipForward /></button>
         </div>
-        <div className="now-playing-tools">
+        <div className="now-playing-tools" role="group" aria-label="Episode actions">
           <button className={reaction === "like" ? "active" : ""} aria-pressed={reaction === "like"} onClick={() => void player.react(player.current!.id, "like")}><ThumbsUp /> Like</button>
           <button className={reaction === "dislike" ? "active" : ""} aria-pressed={reaction === "dislike"} onClick={() => void player.react(player.current!.id, "dislike")}><ThumbsDown /> Not for me</button>
           <button className={player.repeat ? "active" : ""} aria-pressed={player.repeat} onClick={player.toggleRepeat}><Repeat2 /> Repeat</button>
-          {!downloaded && player.downloadProgress[player.current.id] ? <button onClick={() => player.cancelDownload(player.current!.id)}><X /> Cancel download</button> : <button title={downloaded ? undefined : "Download once to listen offline without streaming."} disabled={downloaded} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : "Download"}</button>}
+          {(player.canDownload(player.current) || !!player.downloadProgress[player.current.id]) && (!downloaded && player.downloadProgress[player.current.id] ? <button onClick={() => player.cancelDownload(player.current!.id)}><X /> Cancel download</button> : <button title={downloaded ? undefined : "Download once to listen offline without streaming."} disabled={downloaded} onClick={() => void player.download(player.current!)}><Download /> {downloaded ? "Offline ready" : "Download"}</button>)}
+          {shareUrl && <CopyLink key={shareUrl} url={shareUrl}/>}
         </div>
         {player.downloadErrors[player.current.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[player.current.id]}</p> : null}
         <div className="player-options">
           <label>Speed<select value={player.speed} onChange={(event) => player.setSpeed(Number(event.target.value))}>{SPEEDS.map((value) => <option key={value} value={value}>{value}x</option>)}</select></label>
           <label><Clock3 /> Sleep<select aria-label="Sleep timer" value={player.sleepTimer ?? ""} onChange={(event) => player.setSleepTimer(event.target.value ? Number(event.target.value) : null)}><option value="">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
         </div>
+        <section className="pod-up-next" aria-label="Up next">
+          <h3>Up Next</h3>
+          {upNext.length ? upNext.map(episode => <button key={episode.id} type="button" className="pod-queue-row" onClick={() => void player.playEpisode(episode, queue)} aria-label={"Play next " + episode.title}>
+            <CoverArt src={episode.coverUrl} title={episode.title} size="mini" decorative />
+            <span><strong>{episode.title}</strong><small>{formatTime(episode.duration)}</small></span><Play size={18} aria-hidden="true"/>
+          </button>) : <p>No more episodes in this queue.</p>}
+        </section>
       </div>
     </dialog>
   );

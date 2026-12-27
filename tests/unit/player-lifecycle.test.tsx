@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Episode } from "@/types/podcast";
@@ -247,4 +248,27 @@ it("stops the previous video synchronously before a user starts Pod audio", asyn
     expect(order.slice(0,3)).toEqual(["video destroyed","audio intent","audio play"]);
     expect(audio.src).toContain("a.mp3");
   }finally{unregister();unsubscribe();}
+});
+
+
+it("enforces updated availability even through an old queue object and retains stored copies", async () => {
+  const track = {...a, playlistId:"restricted-pl"};
+  const playlist = { id:"restricted-pl", podcastId:"fixture", title:"Synthetic", description:"Synthetic", accent:"blue", episodeCount:1, order:1, status:"published" as const };
+  let instance!: ReturnType<typeof usePlayer>;
+  function Probe() { const value=usePlayer(); useEffect(()=>{ instance=value; },[value]); return null; }
+  localStorage.removeItem("pod-online-only-policy-v1");
+  const ui=render(<PlayerProvider><Probe/></PlayerProvider>);
+  await act(async()=>{});
+  act(()=>instance.updateAvailability([{...playlist, availability:"online-only"}],[track]));
+  expect(instance.canDownload(track)).toBe(false);
+  await act(async()=>{expect(await instance.download(track)).toBe(false);});
+  expect(store.downloadEpisode).not.toHaveBeenCalled();
+  await act(async()=>{await instance.playEpisode(track,[track]);});
+  expect(store.getPlayableUrl).not.toHaveBeenCalled();
+  expect(ui.container.querySelector("audio")?.src).toBe(track.audioUrl);
+  act(()=>instance.updateAvailability([],[]));
+  expect(instance.isOnlineOnly(track)).toBe(true);
+  act(()=>instance.updateAvailability([{...playlist, availability:"online-offline"}],[track]));
+  expect(instance.canDownload(track)).toBe(true);
+  localStorage.removeItem("pod-online-only-policy-v1");
 });

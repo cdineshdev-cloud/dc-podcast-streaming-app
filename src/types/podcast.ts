@@ -21,7 +21,10 @@ export interface Podcast {
   status: PublicationStatus;
 }
 
+export type PlaylistAvailability = "online-offline" | "online-only";
+
 export interface Playlist {
+  availability?: PlaylistAvailability;
   id: string;
   podcastId: string;
   title: string;
@@ -38,6 +41,7 @@ export interface Episode {
   id: string;
   podcastId: string;
   playlistId: string;
+  playlistAvailability?: PlaylistAvailability; // listener presentation only
   playlistTitle?: string; // listener presentation only
   title: string;
   description: string;

@@ -2,10 +2,11 @@
 import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize } from "lucide-react";
 import { registerYoutubeStop } from "@/lib/media-focus";
 import { formatTime, formatDate } from "@/lib/format";
-import { rememberYoutubePosition } from "@/lib/youtube-link";
+import { rememberYoutubePosition, youtubeWatchUrl } from "@/lib/youtube-link";
 import { useEffect, useRef, useState } from "react";
 import { makeStudyDesktopPodState, type StudyDesktopPlayerCommand, type StudyDesktopVideoState } from "@/lib/study-desktop-embed";
 import { setVideoRemote } from "@/lib/youtube-remote";
+import { CopyLink, PlaybackStrip } from "@/components/player/watch-ui";
 
 type ApiPlayer = {
   playVideo():void; pauseVideo():void; seekTo(seconds:number, allowSeekAhead:boolean):void;
@@ -119,6 +120,7 @@ export function OfficialYoutubePlayer(props:Props){
  </div>
  <div className="youtube-player-options">
  {ready&&state.rates.length>0&&<label>Speed <select aria-label="YouTube playback speed" value={state.rate} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"speed",rate:Number(e.target.value)})}>{state.rates.map(rate=><option key={rate} value={rate}>{rate}×</option>)}</select></label>}
+ {youtubeWatchUrl(props.id) && <CopyLink url={youtubeWatchUrl(props.id)!}/>}
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
  </div></div>
  <div className="youtube-dock-transport" role="group" aria-label="Mini video controls">
@@ -126,6 +128,7 @@ export function OfficialYoutubePlayer(props:Props){
  <button aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={21}/>:<Play size={21}/>}</button>
  <button aria-label="Next video" title="Next video" disabled={!ready||!props.canNext} onClick={()=>send("next")}><SkipForward size={19}/></button>
  <span>{format(state.elapsedSeconds)}</span>
+ <PlaybackStrip elapsed={state.elapsedSeconds} duration={state.durationSeconds ?? 0}/>
  </div></>}{notice&&<p role="status">{notice}</p>}</>;
 }
 

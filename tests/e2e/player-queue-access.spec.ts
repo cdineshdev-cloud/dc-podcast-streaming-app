@@ -59,8 +59,12 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await miniSeek.press("ArrowRight");
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeCloseTo(1, 1);
   await expect(miniSeek).toHaveAttribute("aria-valuetext", "1 second elapsed, 39 seconds remaining");
+  await expect(mini.locator(".pod-playback-strip > span")).toHaveAttribute("style", /width: 2.5%/);
   await mini.getByRole("button", { name: "Open Now Playing" }).click();
   const full = page.getByRole("dialog", { name: "Now Playing" });
+  await expect(full.getByRole("region", { name: "Up next" }).getByRole("button", { name: "Play next " + lastTitle })).toBeVisible();
+  const stage = await full.locator(".pod-audio-stage").boundingBox();
+  expect(stage!.width / stage!.height).toBeCloseTo(16/9, 1);
   const prev = full.getByRole("button", { name: "Previous episode", exact: true });
   const next = full.getByRole("button", { name: "Next episode", exact: true });
   await expect(full.getByRole("slider", { name: "Playback position" })).toHaveAttribute("aria-valuetext", "1 second elapsed, 39 seconds remaining");
@@ -73,6 +77,7 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await next.press("Enter");
   await expect(full.getByRole("heading", { name: lastTitle, exact: true })).toBeVisible();
   await expect(next).toBeDisabled();
+  await expect(full.getByText("No more episodes in this queue.")).toBeVisible();
   await expect(next).toBeFocused();
   await expect(prev).toBeEnabled();
   await next.press("Enter");
@@ -87,3 +92,4 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await expect(prev).toBeFocused();
   await expect(next).toBeEnabled();
 });
+
