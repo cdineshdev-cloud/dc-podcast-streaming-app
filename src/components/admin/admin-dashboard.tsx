@@ -259,7 +259,7 @@ export function AdminDashboard({ email }: { email: string }) {
         payload = { ...common, podcastId: selectedPlaylist!.podcastId, playlistId: selectedPlaylist!.id, coverUrl, audioUrl, ...(youtubeId ? {youtubeVideoId:youtubeId} : {}), ...(b2AudioKey ? { b2AudioKey } : {}), cloudinaryPublicId: publicId, duration, fileSize, format, episodeNumber: priorEpisode?.episodeNumber ?? Math.max(0, ...siblingEpisodes.map((item) => item.episodeNumber)) + 1, publishedAt: priorEpisode?.publishedAt || new Date().toISOString() };
       }
       setUploadPhase("save");
-      await saveContent({ action: editing ? "update" : "create", entity, id: editing?.id, data: payload });
+      const savePayload = { action: (editing ? "update" : "create") as "create" | "update", entity, id: editing?.id, data: payload }; const retryDelayMs = process.env.NODE_ENV === "test" ? 10 : 4000; const maxYoutubeWaitRetries = 20; for (let attempt = 0; ; attempt++) { try { await saveContent(savePayload); break; } catch (saveError) { const isProcessing = saveError instanceof Error && /YouTube has not confirmed an embeddable Unlisted video yet/i.test(saveError.message); if (!isProcessing || attempt >= maxYoutubeWaitRetries) throw saveError; setFeedback({ text: `Uploaded to YouTube. Waiting for YouTube processing (${attempt + 1}/${maxYoutubeWaitRetries})…` }); await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs)); } }
       // A confirmed mutation is not a failed save if its follow-up read stalls.
       const success = editing ? "Changes saved." : "Content created.";
       setEditing(null); formElement.reset(); setUploadPhase(null); resetYoutubeDraft();setMediaProvider("b2");
