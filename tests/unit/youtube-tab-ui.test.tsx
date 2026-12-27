@@ -58,7 +58,7 @@ it("explicit metadata approval is required for an official no-autoplay visible i
   fireEvent.click(screen.getByRole("button", { name: /^Watch$/ }));
   await waitFor(() => expect(rendered.container.querySelector("iframe")).not.toBeNull());
   const frame = rendered.container.querySelector("iframe")!;
-  expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + synthetic + "?autoplay=0&playsinline=1");
+  expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + synthetic + "?autoplay=0&playsinline=1&enablejsapi=1&origin="+encodeURIComponent(window.location.origin));
   expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   state.payload = { visible: false, available: false }; rendered.rerender(<YoutubeTab />);
   expect(rendered.container.querySelector("iframe")).toBeNull();
