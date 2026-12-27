@@ -72,6 +72,13 @@ const nextConfig: NextConfig = {
           { key: "Service-Worker-Allowed", value: "/" },
         ],
       },
+      {
+        source: "/pod-encoder-v013/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' blob: data:" },
+          { key: "Cache-Control", value: "no-cache, must-revalidate" },
+        ],
+      },
     ];
   },
   turbopack: {
