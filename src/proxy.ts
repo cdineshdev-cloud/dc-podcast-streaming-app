@@ -19,7 +19,7 @@ export function proxy(request: NextRequest) {
   const audioStorage = b2 ? ` ${b2}` : "";
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${embedDocument ? "" : " 'wasm-unsafe-eval'"}${isDev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data: https://res.cloudinary.com https://lh3.googleusercontent.com${embedDocument || youtubeDocument || publicListenerDocument ? " https://i.ytimg.com" : ""}`,
     `media-src 'self' blob: https://res.cloudinary.com${audioStorage}`,
