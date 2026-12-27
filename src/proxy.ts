@@ -23,7 +23,7 @@ export function proxy(request: NextRequest) {
     "img-src 'self' blob: data: https://res.cloudinary.com https://lh3.googleusercontent.com",
     `media-src 'self' blob: https://res.cloudinary.com${audioStorage}`,
     "font-src 'self' data:",
-    embedDocument ? "frame-src 'none'" : youtubeDocument ? "frame-src https://www.youtube.com" : `frame-src 'self'${firebaseAuthOrigin}`,
+    embedDocument ? "frame-src https://www.youtube.com https://www.youtube-nocookie.com" : youtubeDocument ? "frame-src https://www.youtube.com" : `frame-src 'self'${firebaseAuthOrigin}`,
     `connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com wss://*.firebaseio.com${firebaseAuthOrigin}${audioStorage}`,
     embedDocument ? "worker-src 'none'" : "worker-src 'self' blob:",
     "object-src 'none'",

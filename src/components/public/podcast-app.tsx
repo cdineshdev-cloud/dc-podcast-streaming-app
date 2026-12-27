@@ -11,6 +11,7 @@ import { NowPlaying } from "@/components/player/now-playing";
 import { usePlayer } from "@/components/player/player-provider";
 import { InstallPodButton, OfflineBanner } from "@/components/providers/pwa-provider";
 import { useYoutubeAvailability } from "./youtube-availability";
+import { YoutubePanel } from "./youtube-tab";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
@@ -40,12 +41,20 @@ export function PodcastApp({ embedded = false }: { embedded?: boolean } = {}) {
 
 export function PodcastListener({ catalog, loading, error, embedded = false }: ReturnType<typeof useCatalog> & { embedded?: boolean }) {
   const player = usePlayer();
-  // Deliberate full-document navigation: no Pod audio player survives into the
-  // standalone YouTube page. The absolute destination is fixed and same-origin.
-  const openYoutube = () => window.location.assign(new URL("/youtube", window.location.origin).href);
-  const youtube = useYoutubeAvailability(!embedded);
-  const [view, setView] = useState<PublicView>({ type: "home" });
+  // Standalone navigation remains full-document. In the embedded listener,
+  // stop Pod audio before mounting the video panel.
+  const openYoutube = () => {
+    if (!embedded) { window.location.assign(new URL("/youtube", window.location.origin).href); return; }
+    void player.setPlayback(false).then(() => setView({ type: "youtube" }));
+  };
+  const youtube = useYoutubeAvailability(true);
+  const [view, setView] = useState<PublicView | { type: "youtube" }>({ type: "home" });
   const [searchText, setSearchText] = useState("");
+  const youtubeActive = embedded && view.type === "youtube" && !player.playing && !player.loading;
+  useEffect(() => {
+    // An explicit resume from the Study Desktop Island exits the video view.
+    if (embedded && view.type === "youtube" && (player.playing || player.loading)) setView({ type: "home" });
+  }, [embedded, view.type, player.playing, player.loading]);
   useEffect(() => {
     const shortcut = new URLSearchParams(window.location.search).get("view");
     if (embedded || (shortcut !== "search" && shortcut !== "downloads" && shortcut !== "library")) return;
@@ -219,14 +228,14 @@ export function PodcastListener({ catalog, loading, error, embedded = false }: R
 
   const visibleNav = embedded ? navItems.filter(item => item.type !== "downloads") : navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type;
-  const content = view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
+  const content = view.type === "youtube" ? (youtubeActive ? <YoutubePanel onBack={() => setView({ type: "home" })} /> : null) : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : renderPlaylist(view.playlistId);
 
   return (
-    <div className={player.current ? "app-shell has-player" : "app-shell"}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+    <div className={player.current && !youtubeActive ? "app-shell has-player" : "app-shell"}>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><ThemePicker showLabel /><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
       <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker /></div></header><div className="content-wrap">{content}</div></main>
-      <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
-      <MiniPlayer /><NowPlaying embedded={embedded} />
+      <nav className={"mobile-nav" + (youtube.visible && !embedded ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
+      {!youtubeActive && <><MiniPlayer /><NowPlaying embedded={embedded} /></>}
     </div>
   );
 }
