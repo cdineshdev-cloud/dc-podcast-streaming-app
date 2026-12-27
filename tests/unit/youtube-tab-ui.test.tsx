@@ -14,10 +14,10 @@ const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibility
 const originalScroll = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 beforeEach(() => {
-  state.payload = { visible: true, available: false }; vi.resetAllMocks(); feedMock.mockResolvedValue(Response.json({ results: [] }));
+  state.payload = { visible: true, available: false }; vi.resetAllMocks(); feedMock.mockImplementation(() => Promise.resolve(Response.json({ results: [] })));
   vi.stubGlobal("fetch", (url: string, options: RequestInit) => {
     const payload = JSON.parse(String(options.body));
-    return payload.query === PODCAST_DISCOVERY_QUERY ? feedMock() : fetchMock(url, options);
+    return payload.query === PODCAST_DISCOVERY_QUERY || payload.query === "Indian self improvement podcast" ? feedMock() : fetchMock(url, options);
   });
   documentState = "visible"; Object.defineProperty(document, "visibilityState", { configurable: true, get: () => documentState });
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => undefined });
@@ -107,25 +107,28 @@ it("reports an explicit request timeout without mounting an iframe or auto-retry
 });
 
 
-it("loads a real recommendation card and offers quota-free local suggestions", async () => {
+it("loads recommendations and offers actual matching video suggestions instead of invented suffixes", async () => {
   state.payload = { visible: true, available: true };
   feedMock.mockResolvedValue(Response.json({ results: [{ id: synthetic, title: "Podcast fixture", channel: "Fixture", thumbnail: "https://i.ytimg.com/vi/" + synthetic + "/mqdefault.jpg" }] }));
   render(<YoutubeTab />);
   expect(screen.queryByLabelText("YouTube or YouTube Music video link")).toBeNull();
   expect(await screen.findByRole("button", { name: "Watch Podcast fixture (result 1)" })).toBeEnabled();
   expect(feedMock).toHaveBeenCalledTimes(1);
-  const query = screen.getByLabelText("Search YouTube");
-  fireEvent.focus(query);
-  fireEvent.change(query, { target: { value: "finance" } });
-  expect(screen.getByRole("button", { name: "finance podcast" })).toBeVisible();
+  vi.useFakeTimers();
+  const query=screen.getByLabelText("Search YouTube");
+  fetchMock.mockResolvedValueOnce(Response.json({results:[{id:"synthetic02",title:"Financial planning habits",channel:"Fixture source"}]}));
+  fireEvent.focus(query);fireEvent.change(query,{target:{value:"finance"}});
+  expect(screen.queryByRole("button",{name:"finance podcast"})).toBeNull();
   expect(fetchMock).not.toHaveBeenCalled();
-  fetchMock.mockResolvedValueOnce(Response.json({ results: [] }));
-  fireEvent.click(screen.getByRole("button", { name: "finance podcast" }));
-  await screen.findByText("No YouTube videos matched this search.");
+  await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
+  expect(screen.getByRole("button",{name:"Watch suggestion Financial planning habits"})).toBeVisible();
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button",{name:"Search “finance”"}));
+  expect(screen.getByRole("button",{name:"Watch Financial planning habits (result 1)"})).toBeVisible();
   expect(fetchMock).toHaveBeenCalledTimes(1);
   openLink();
   expect(screen.getByRole("dialog")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }));
+  fireEvent.click(screen.getByRole("button",{name:/^Cancel$/}));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 it("accepts only exact official thumbnails for the matching video", () => {
@@ -145,3 +148,4 @@ it("curates Indian learning creators and stores bounded tab-only positions by vi
   rememberYoutubePosition("resumeId001", Number.NaN);
   expect(youtubeResumePosition("resumeId001")).toBe(37);
 });
+

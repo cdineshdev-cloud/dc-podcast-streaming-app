@@ -14,6 +14,7 @@ import {
   setReaction,
 } from "@/lib/listener-store";
 import type { DownloadRecord, Episode, ListenerEpisodeState, Reaction } from "@/types/podcast";
+import { claimPodAudio, isYoutubeOwner } from "@/lib/media-focus";
 import { queueNavigation } from "./playback-controls";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
@@ -134,6 +135,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
   const loadEpisode = useCallback(async (episode: Episode) => {
     const audio = audioRef.current;
     if (!audio) return;
+    claimPodAudio();
     clearWaiting();
     const token = ++generation.current;
     pendingLoad.current = token;
@@ -186,6 +188,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     const audio = audioRef.current;
     if (!audio || !selected.current) return;
     const active = selected.current;
+    if (play) claimPodAudio();
     wantsPlay.current = play;
     if (!play) {
       ++playCommand.current;
@@ -476,6 +479,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
         onEnded={({ currentTarget: audio }) => {
           if (audio.currentSrc !== source.current?.url) return;
           if (expireSleepTimer()) return;
+          if (isYoutubeOwner()) { journal(audio, true); wantsPlay.current = false; setPlaying(false); setLoading(false); return; }
           const following = queueRef.current.findIndex((episode) => episode.id === selected.current?.id) + 1;
           if (repeat) {
             audio.currentTime = 0;
@@ -500,5 +504,6 @@ export function usePlayer() {
 
 export const usePlayerProgress = () => useContext(PlayerProgress);
 export { SPEEDS };
+
 
 

@@ -32,7 +32,7 @@ export function NowPlaying() {
   const reaction = player.states[player.current.id]?.reaction;
   const downloaded = player.downloads.some((item) => item.episodeId === player.current?.id && item.audioUrl === player.current?.audioUrl);
   return (
-    <dialog ref={dialogRef} className="now-playing" data-playing={player.playing} aria-label="Now Playing" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
+    <dialog ref={dialogRef} className="now-playing pod-audio-now" data-playing={player.playing} aria-label="Now Playing" onCancel={(event) => { event.preventDefault(); closePlayer(); }}>
       <header>
         <button onClick={closePlayer} aria-label="Close Now Playing"><ChevronDown /></button>
         <span>Now Playing</span>
@@ -69,5 +69,6 @@ export function NowPlaying() {
     </dialog>
   );
 }
+
 
 

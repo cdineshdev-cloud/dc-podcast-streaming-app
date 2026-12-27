@@ -25,7 +25,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     if (u.origin === origin && u.pathname === "/api/youtube") {
       if (r.method() === "GET") { visibilityRequests++; return route.fulfill({ json: { visible: enabled, available: enabled, contact: "privacy@example.invalid" } }); }
       const payload=r.postDataJSON();
-      if(payload.action==="search" && payload.query===PODCAST_DISCOVERY_QUERY) return route.fulfill({json:{results:[{id:syntheticId,title:"Recommended podcast fixture",channel:"Fixture"}]}});
+      if(payload.action==="recommendations" && payload.query===PODCAST_DISCOVERY_QUERY) return route.fulfill({json:{results:[{id:syntheticId,title:"Recommended podcast fixture",channel:"Fixture"}]}});
       metadataRequests++;
       if(payload.action==="search"){expect(payload.query).toBe("synthetic fixtures");return route.fulfill({json:{results:[{id:syntheticId,title:"Synthetic video fixture",channel:"Fixture"},{id:nextId,title:"Synthetic next fixture",channel:"Fixture"}]}});}
       expect(payload.action).toBe("lookup");expect([syntheticId,nextId]).toContain(payload.id);
@@ -76,6 +76,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     expect(metadataRequests).toBe(1);
     await expect(frame).toHaveAttribute("src", "https://www.youtube.com/embed/" + syntheticId + "?autoplay=0&playsinline=1&enablejsapi=1&origin="+encodeURIComponent(origin));
     await expect(frame).toHaveAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    await expect(frame).toHaveAttribute("allow", /picture-in-picture/);
     const controls=page.getByRole("group",{name:"YouTube playback controls"});await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeEnabled();await controls.getByRole("button",{name:"Play",exact:true}).click();await expect(controls.getByRole("button",{name:"Pause",exact:true})).toBeVisible();await controls.getByRole("button",{name:"Pause",exact:true}).click();await expect(controls.getByRole("button",{name:"Play",exact:true})).toBeVisible();await controls.getByLabel("YouTube playback speed").selectOption("1.5");await expect(controls.getByLabel("YouTube playback speed")).toHaveValue("1.5");
     await expect(frame).toHaveAttribute("allowfullscreen","");
     await expect(page.getByRole("dialog", {name:"YouTube Now Playing"})).toBeVisible();
@@ -93,7 +94,8 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
     const box = await frame.boundingBox(); expect(box?.width).toBeGreaterThanOrEqual(200); expect(box?.height).toBeGreaterThanOrEqual(200);
     expect(box?.x).toBeGreaterThanOrEqual(0); expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width + 1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    await expect(page.locator("audio")).toHaveCount(0);
+    await expect(page.locator("audio")).toHaveCount(1);
+    expect(await page.locator("audio").evaluate((audio:HTMLAudioElement)=>audio.paused)).toBe(true);
     enabled = false;
     // Simulate foreground event, invokes actual availability refresh immediately.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -146,3 +148,59 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
 
 
 
+
+
+test("one shared player switches between cached Pod audio and visible YouTube without restarting or mixing", async ({page}) => {
+  test.setTimeout(90_000);
+  await page.route("**/api/youtube", route => {
+    if(route.request().method()==="GET")return route.fulfill({json:{visible:true,available:true}});
+    const payload=route.request().postDataJSON();
+    return route.fulfill({json:payload.action==="recommendations"||payload.action==="search"?{results:[{id:syntheticId,title:"Video focus fixture",channel:"Fixture"}]}:{id:payload.id,title:"Video focus fixture",approved:true}});
+  });
+  await page.route("https://www.youtube.com/iframe_api", route => route.fulfill({contentType:"application/javascript",body:`window.YT={Player:class{constructor(frame,options){this.state=2;this.time=Number(new URL(frame.src).searchParams.get("start")||0);this.events=options.events;setTimeout(()=>this.events.onReady({target:this}),0)}getPlayerState(){return this.state}getCurrentTime(){return this.time}getDuration(){return 100}getPlaybackRate(){return 1}getAvailablePlaybackRates(){return [1]}playVideo(){this.state=1;this.events.onStateChange()}pauseVideo(){this.state=2;this.events.onStateChange()}seekTo(n){this.time=n}setPlaybackRate(){}destroy(){}}}`}));
+  await page.route("https://www.youtube.com/embed/**",route=>route.fulfill({contentType:"text/html",body:"<p>Synthetic visible player, no media.</p>"}));
+  await page.goto("/");
+  const title="Pod focus fixture";
+  await page.evaluate(async title=>{
+    const data=new Uint8Array(44+8000*2*40),v=new DataView(data.buffer);
+    const tag=(at:number,s:string)=>[...s].forEach((c,i)=>data[at+i]=c.charCodeAt(0));
+    tag(0,"RIFF");v.setUint32(4,data.length-8,true);tag(8,"WAVEfmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,"data");v.setUint32(40,data.length-44,true);
+    const audioUrl=new URL("/focus-synthetic.wav",location.href).href;
+    await (await caches.open("dc-podcast-audio-v1")).put(audioUrl,new Response(data,{headers:{"Content-Type":"audio/wav"}}));
+    await new Promise<void>((resolve,reject)=>{
+      const open=indexedDB.open("dc-podcast-listener-v1",1);
+      open.onupgradeneeded=()=>{open.result.createObjectStore("episodeState",{keyPath:"episodeId"});open.result.createObjectStore("downloads",{keyPath:"episodeId"});open.result.createObjectStore("preferences");};
+      open.onerror=()=>reject(open.error);
+      open.onsuccess=()=>{const db=open.result,tx=db.transaction("downloads","readwrite");tx.objectStore("downloads").put({episodeId:"focus-audio",title,audioUrl,downloadedAt:new Date(0).toISOString(),size:data.length,status:"complete"});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};};
+    });
+  },title);
+  await page.reload();
+  const nav = (name: string) => page.getByRole("button",{name,exact:true}).filter({visible:true});
+  await nav("Downloads").click();
+  await page.getByRole("button",{name:"Play "+title,exact:true}).click();
+  const audio=page.locator("audio");
+  await expect.poll(()=>audio.evaluate((a:HTMLAudioElement)=>!a.paused)).toBe(true);
+  await nav("YouTube").click();
+  await expect(page.getByRole("region",{name:"Audio player"})).toBeVisible();
+  expect(await audio.evaluate((a:HTMLAudioElement)=>!a.paused)).toBe(true);
+  await page.getByRole("button",{name:"Watch Video focus fixture (result 1)"}).click();
+  const player=page.getByRole("dialog",{name:"YouTube Now Playing"});
+  await expect(player.locator("iframe")).toBeVisible();
+  expect(await audio.evaluate((a:HTMLAudioElement)=>a.paused)).toBe(true);
+  await player.getByRole("button",{name:"Play",exact:true}).click();
+  await expect(player.getByRole("button",{name:"Pause",exact:true})).toBeVisible();
+  await player.getByRole("button",{name:"Forward 10 seconds"}).click();
+  await expect(player.getByLabel("Seek YouTube playback")).toHaveValue("10");
+  await player.getByRole("button",{name:"Close player"}).click();
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await nav("Downloads").click();
+  const videoMini=page.getByRole("region",{name:"Video player"});
+  await expect(videoMini).toBeVisible();
+  await videoMini.getByRole("button",{name:"Open Now Playing",exact:true}).click();
+  await expect(player.locator("iframe")).toHaveAttribute("src", /[&?]start=10(?:&|$)/);
+  await player.getByRole("button",{name:"Close player"}).click();
+  await page.getByRole("button",{name:"Play "+title,exact:true}).click();
+  await expect(videoMini).toHaveCount(0);
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await expect.poll(()=>audio.evaluate((a:HTMLAudioElement)=>!a.paused)).toBe(true);
+});

@@ -11,14 +11,17 @@ export function parseYoutubeVideo(value: string): string | null {
     let id = "";
     if (host === "youtu.be") id = url.pathname.slice(1);
     else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(host)) {
-      if (url.pathname !== "/watch" || url.searchParams.getAll("v").length !== 1) return null;
-      id = url.searchParams.get("v") ?? "";
+      if (/^\/(shorts|live)\/[A-Za-z0-9_-]{11}$/.test(url.pathname)) id=url.pathname.split("/")[2];
+      else {
+        if (url.pathname !== "/watch" || url.searchParams.getAll("v").length !== 1) return null;
+        id = url.searchParams.get("v") ?? "";
+      }
     }
     return youtubeVideoId.test(id) ? id : null;
   } catch { return null; }
 }
 export const youtubeWatchUrl = (id: string) => youtubeVideoId.test(id) ? "https://www.youtube.com/watch?v=" + id : null;
-export type YoutubeResult = { id: string; title: string; channel: string; thumbnail?: string };
+export type YoutubeResult = { id: string; title: string; channel: string; thumbnail?: string; publishedAt?: string };
 export type YoutubeAvailability = { visible: boolean; available: boolean; contact?: string };
 
 
@@ -31,7 +34,7 @@ export function youtubeThumbnail(value: unknown, id: string): string | undefined
       && new RegExp("^/vi(?:_webp)?/" + id + "/(?:default|mqdefault|hqdefault|sddefault|maxresdefault)\\.(?:jpg|webp)$").test(url.pathname)) return url.href;
   } catch { /* invalid metadata */ }
 }
-export const PODCAST_DISCOVERY_QUERY = "Neeya Naana Gopinath podcast|Raj Shamani Figuring Out|Diary of a CEO podcast habits";
+export const PODCAST_DISCOVERY_QUERY = "featured";
 export const PODCAST_TOPICS = [
   { label: "Gopinath", query: "Gopinath Tamil podcast life lessons" },
   { label: "Raj Shamani", query: "Raj Shamani Figuring Out podcast habits learning" },
@@ -65,5 +68,6 @@ export function rememberYoutubePosition(id: string, seconds: number) {
     sessionStorage.setItem(positionKey, JSON.stringify(Object.fromEntries([...entries.slice(-29), [id, seconds]])));
   } catch { /* in-memory fallback */ }
 }
+
 
 

@@ -21,7 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 it("accepts only exact supported video identifiers and HTTPS watch links", () => {
-  for (const value of [id, "https://youtube.com/watch?v=" + id, "https://music.youtube.com/watch?v=" + id, "https://youtu.be/" + id]) expect(parseYoutubeVideo(value)).toBe(id);
+  for (const value of [id, "https://youtube.com/watch?v=" + id, "https://music.youtube.com/watch?v=" + id, "https://youtu.be/" + id, "https://www.youtube.com/shorts/" + id]) expect(parseYoutubeVideo(value)).toBe(id);
   for (const value of ["https://evil.invalid/watch?v=" + id, "https://youtube.com.evil.invalid/watch?v=" + id, "http://youtube.com/watch?v=" + id, "https://user@youtube.com/watch?v=" + id, "https://youtube.com/watch?v=" + id + "&v=abcdefghijk", "https://youtu.be/" + id + "/extra", "javascript:alert(1)", "https://youtube.com/playlist?list=x"]) expect(parseYoutubeVideo(value)).toBeNull();
 });
 it("default OFF and unavailable storage hide tab, and missing key does not accept API requests", async () => {
@@ -80,4 +80,30 @@ it("Admin toggle is authorized, origin checked, exact setting only, and public g
   expect(await (await adminPost(request({ visible: false }, origin, "/api/admin/youtube-visibility"))).json()).toEqual({ visible: false });
   expect(mocks.collection).toHaveBeenCalledWith("podPublicSettings"); expect(mocks.doc).toHaveBeenCalledWith("youtube");
   expect(mocks.write).toHaveBeenCalledExactlyOnceWith({ visible: false }, { merge: true });
+});
+
+
+it("loads and interleaves recent long-form uploads from exactly three verified channels; no keyword search",async()=>{
+  const channels=["UCvOKCA1sZ10NTd2BPGQKmfg","UCzwCEE_PchiBULMnAJqhGVg","UCGq-a57w-aPwyi3pW7XLiHw"];
+  const ids=["synthetic01","synthetic02","synthetic03"];
+  fetchMock.mockImplementation(async (url:URL)=>{
+    if(url.pathname.endsWith("/channels"))return response({items:channels.map(id=>({id,contentDetails:{relatedPlaylists:{uploads:"UU"+id.slice(2)}}}))});
+    if(url.pathname.endsWith("/playlistItems")){const i=channels.findIndex(id=>"UU"+id.slice(2)===url.searchParams.get("playlistId"));return response({items:[{contentDetails:{videoId:ids[i]}}]});}
+    if(url.pathname.endsWith("/videos"))return response({items:ids.map((id,i)=>({id,snippet:{title:"Latest fixture "+i,channelTitle:"Creator "+i,channelId:channels[i],publishedAt:"2026-12-25T00:00:00Z"},status:{embeddable:true,madeForKids:false,privacyStatus:"public"},contentDetails:{duration:"PT31M"}}))});
+    throw Error("Unexpected endpoint "+url.pathname);
+  });
+  const first=await POST(request({action:"recommendations",query:"featured"}));
+  const data=await first.json();
+  expect(first.status).toBe(200);
+  expect(data.results.map((item:{id:string})=>item.id)).toEqual(ids);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect((await POST(request({action:"recommendations",query:"featured"}))).status).toBe(200);
+  expect(fetchMock).toHaveBeenCalledTimes(5);
+  expect((await POST(request({action:"recommendations",query:"arbitrary"}))).status).toBe(400);
+});
+it("short videos use official duration filter, not a separate scrape",async()=>{
+  fetchMock.mockResolvedValueOnce(response({items:[]}));
+  const r=await POST(request({action:"shorts",query:"short study fixture"}));
+  expect(r.status).toBe(200);
+  expect(fetchMock.mock.calls[0][0].searchParams.get("videoDuration")).toBe("short");
 });
