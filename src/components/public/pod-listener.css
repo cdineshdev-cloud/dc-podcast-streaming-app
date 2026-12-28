@@ -769,3 +769,366 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
+/* === Vocabs-inspired Sketch & Retro offset shadows + Focus paper-on-charcoal with Apple glassmorphism === */
+
+/* Sketch: crisp monochrome ink outline + hard offset shadow + frosted glass */
+:root[data-theme="sketch"] .app-shell {
+  --pod-glass-translucent: rgba(255, 255, 255, 0.82);
+  --pod-nav-translucent: rgba(255, 255, 255, 0.78);
+  --pod-card: rgba(255, 255, 255, 0.88);
+  --pod-glass-line: #18181b;
+  --pod-glass-shadow: 0 4px 0 #18181b, 0 12px 28px rgba(24, 24, 27, 0.08);
+}
+:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+  border: 1.5px solid #18181b;
+  background: var(--pod-card);
+  box-shadow: 0 3px 0 #18181b;
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1.5px solid #18181b;
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
+  border: 1.5px solid #18181b;
+  box-shadow: 0 2.5px 0 #18181b;
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #18181b;
+  color: #ffffff;
+  border-color: #18181b;
+  box-shadow: 0 2.5px 0 #18181b;
+}
+
+/* Retro: warm cream glass + brown ink outline + hard offset shadow + golden active pill */
+:root[data-theme="retro"] .app-shell {
+  --pod-glass-translucent: rgba(255, 249, 236, 0.84);
+  --pod-nav-translucent: rgba(255, 247, 227, 0.78);
+  --pod-card: rgba(255, 250, 240, 0.88);
+  --pod-glass-line: #3b2414;
+  --pod-glass-shadow: 0 4px 0 #3b2414, 0 12px 28px rgba(59, 36, 20, 0.12);
+}
+:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+  border: 1.5px solid #3b2414;
+  background: var(--pod-card);
+  box-shadow: 0 3px 0 #3b2414;
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1.5px solid #3b2414;
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
+  border: 1.5px solid #3b2414;
+  box-shadow: 0 2.5px 0 #3b2414;
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #f5c84c;
+  color: #3b2414;
+  border-color: #3b2414;
+  box-shadow: 0 2.5px 0 #3b2414;
+}
+
+/* Focus: deep charcoal Apple glassmorphism + warm paper cards + golden yellow active pills */
+:root[data-theme="focus"] .app-shell {
+  --bg: #171715;
+  --surface: #23221f;
+  --surface-2: #2d2c28;
+  --text: #f6f4ee;
+  --muted: #b6b1a3;
+  --accent: #f5d354;
+  --accent-2: #e8c23a;
+  --pod-accent-text: #f5d354;
+  --pod-control-ink: #171715;
+  --pod-glass-translucent: rgba(34, 33, 29, 0.76);
+  --pod-nav-translucent: rgba(30, 29, 26, 0.74);
+  --pod-card: rgba(249, 246, 238, 0.94);
+  --pod-glass-line: rgba(255, 248, 224, 0.14);
+  --pod-glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: radial-gradient(ellipse at 95% 4%, rgba(245, 211, 84, 0.10), transparent 46%), radial-gradient(ellipse at 5% 95%, rgba(255, 248, 224, 0.06), transparent 45%), var(--bg);
+}
+:root[data-theme="focus"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1px solid var(--pod-glass-line);
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
+  background: var(--pod-card);
+  color: #1c1b18;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(h3, strong) {
+  color: #1c1b18;
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(p, small, em, .episode-meta, .episode-number) {
+  color: #5a5548;
+}
+:root[data-theme="focus"] .app-shell :is(.episode-row .episode-play, .episode-row .episode-actions button) {
+  color: #1c1b18;
+  border-color: rgba(28, 27, 24, 0.18);
+  background: rgba(28, 27, 24, 0.06);
+}
+:root[data-theme="focus"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #f5d354;
+  color: #171715;
+  border-color: rgba(245, 211, 84, 0.6);
+  box-shadow: 0 4px 16px rgba(245, 211, 84, 0.25);
+}
+:root[data-theme="focus"] .app-shell .search-box {
+  background: rgba(38, 37, 33, 0.78);
+  border: 1px solid rgba(255, 248, 224, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@supports (backdrop-filter: blur(10px)) {
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+    backdrop-filter: blur(16px) saturate(1.22);
+    -webkit-backdrop-filter: blur(16px) saturate(1.22);
+  }
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row) {
+    backdrop-filter: blur(12px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.sidebar, .mini-player, .mobile-nav::before, .catalog-card, .episode-row) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+/* === Draggable mini-player + Apple-standard seek/volume sliders with loading shimmer === */
+.pod-audio-mini-stage {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pod-audio-mini.is-dragging .pod-audio-mini-stage {
+  cursor: grabbing;
+}
+.pod-audio-mini-stage::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: 2;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  border: none;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--apple-slider-pct, 0%),
+    color-mix(in srgb, var(--text) 16%, transparent) var(--apple-slider-pct, 0%),
+    color-mix(in srgb, var(--text) 16%, transparent) 100%
+  );
+  transition: height 0.16s ease, filter 0.16s ease;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible {
+  height: 8px;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-webkit-slider-runnable-track {
+  height: 100%;
+  border-radius: 999px;
+  background: transparent;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: -3px;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover::-webkit-slider-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active::-webkit-slider-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+  transform: scale(1);
+  margin-top: -2px;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-moz-range-track {
+  height: 100%;
+  border-radius: 999px;
+  background: transparent;
+  border: none;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  opacity: 1;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover::-moz-range-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active::-moz-range-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible::-moz-range-thumb {
+  opacity: 1;
+}
+@keyframes apple-slider-loading {
+  0% { background-position: 200% 0, 0 0; }
+  100% { background-position: -200% 0, 0 0; }
+}
+:root:not([data-theme="dark"]) input[type="range"].apple-slider.is-loading {
+  background-image:
+    linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+    linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--apple-slider-pct, 0%),
+      color-mix(in srgb, var(--text) 16%, transparent) var(--apple-slider-pct, 0%),
+      color-mix(in srgb, var(--text) 16%, transparent) 100%
+    );
+  background-size: 45% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  animation: apple-slider-loading 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-theme="dark"]) input[type="range"].apple-slider.is-loading {
+    animation: none;
+  }
+}
+
+/* === Floating Circle Island compact playback orb === */
+.pod-audio-mini-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pod-audio-mini-circle:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+.mini-player.pod-circle-island {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  padding: 0;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pod-glass);
+  border: 1.5px solid var(--pod-glass-line);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 0 18px color-mix(in srgb, var(--accent) 32%, transparent);
+  overflow: visible;
+}
+.pod-circle-island-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+.pod-circle-island.is-dragging .pod-circle-island-btn {
+  cursor: grabbing;
+}
+.pod-circle-island-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.pod-circle-island-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text) 16%, transparent);
+  stroke-width: 3.5;
+}
+.pod-circle-island-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
+  transition: stroke-dashoffset 0.25s linear;
+}
+.pod-circle-island-icon {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+@keyframes circle-island-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+.pod-circle-island.is-playing .pod-circle-island-icon {
+  animation: circle-island-pulse 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pod-circle-island.is-playing .pod-circle-island-icon {
+    animation: none;
+  }
+}
+.pod-audio-mini-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pod-audio-mini-heading .now-playing-summary {
+  flex: 1;
+  min-width: 0;
+}
+.pod-audio-mini-circle {
+  width: 28px;
+  height: 28px;
+}
+
+@media (forced-colors: active) {
+  :root[data-theme] input[type="range"].apple-slider {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background: transparent;
+  }
+}
+
+.app-shell:has(.mini-player:not(.pod-circle-island)) .content-section {
+  padding-bottom: 260px;
+}
+
