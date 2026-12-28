@@ -180,7 +180,7 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
     consumeBudget("recommendations");
     featuredInFlight=(async()=>{
       const after=new Date(Date.now()-45*24*60*60_000).toISOString();
-      const topics=[{q:"tech cybersecurity IT jobs mindset podcast habits career communication personal finance interviews",relevanceLanguage:"en"},{q:"Tamil tech cybersecurity IT jobs mindset podcast habits study communication personal finance career",relevanceLanguage:"ta"}];
+      const topics=[{q:"Indian English podcast interview learning life career habits",relevanceLanguage:"en"},{q:"Tamil podcast interviews personal growth study life finance",relevanceLanguage:"ta"}];
       const lists=await Promise.allSettled(topics.map(async topic=>{
         consumeBudget("search");
         return dataRequest("search",{part:"snippet",type:"video",...topic,regionCode:"IN",order:"relevance",publishedAfter:after,videoDuration:"long",safeSearch:"strict",maxResults:"24",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url)"},key,24);
