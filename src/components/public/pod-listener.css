@@ -1323,4 +1323,204 @@
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), 0 1px 4px rgba(0, 0, 0, 0.35);
   }
 }
-
+/* === macOS-style stacked PiP MiniPlayer matching reference === */
+:root[data-theme] .app-shell .pod-audio-mini.pod-mac-pip {
+  width: 224px;
+  max-width: calc(100% - 24px - var(--pod-safe-left, 0px) - var(--pod-safe-right, 0px));
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--pod-glass);
+  border: 1px solid var(--pod-glass-line);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-audio-mini.pod-mac-pip {
+  background: rgba(16, 16, 18, 0.90);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+:root[data-theme] .app-shell .pod-audio-mini.pod-mac-pip.is-dragging {
+  cursor: grabbing;
+}
+.pod-mac-pip-grip {
+  height: 18px;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.pod-mac-pip-grip > span {
+  width: 34px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 34%, transparent);
+}
+:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .pod-mac-pip-grip > span {
+  background: rgba(255, 255, 255, 0.55);
+}
+:root[data-theme] .app-shell .pod-mac-pip .pod-audio-mini-stage.pod-mac-pip-stage {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 0;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+:root[data-theme] .app-shell .pod-mac-pip .pod-audio-mini-stage.pod-mac-pip-stage::before {
+  display: none;
+}
+:root[data-theme] .app-shell .pod-mac-pip .pod-audio-mini-stage.pod-mac-pip-stage img {
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.pod-mac-pip-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px 6px;
+}
+:root[data-theme] .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress {
+  position: static;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  min-height: 20px;
+}
+:root[data-theme] .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress > span {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress > span {
+  color: rgba(246, 244, 238, 0.85);
+}
+@media (forced-colors: none) {
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    min-height: 4px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid #646570;
+    --pod-range-rail: #e1e1ea;
+    --pod-range-edge: #646570;
+    background: linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--apple-slider-pct, 0%),
+      #e1e1ea var(--apple-slider-pct, 0%),
+      #e1e1ea 100%
+    );
+    transition: height 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider:hover,
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider:active,
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider:focus-visible {
+    height: 6px;
+    min-height: 6px;
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider::-webkit-slider-runnable-track {
+    height: 100%;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    margin-top: -3px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-mac-pip .player-progress.pod-mac-pip-progress input[type="range"].pod-2027-slider::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+.pod-mac-pip-icons {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: center;
+  gap: 0;
+  padding: 2px 0 0;
+}
+:root[data-theme] .app-shell .pod-mac-pip-icons button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 36px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-mac-pip-icons button {
+  color: #f6f4ee;
+}
+:root[data-theme] .app-shell .pod-mac-pip-icons button:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+:root[data-theme] .app-shell .pod-mac-pip-icons button.primary-control {
+  background: transparent;
+  color: var(--text);
+}
+:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-mac-pip-icons button.primary-control {
+  color: #f6f4ee;
+}
+.pod-mac-pip-icons button small {
+  position: absolute;
+  font-size: 7.5px;
+  font-weight: 700;
+  line-height: 1;
+  top: 53%;
+  left: 50%;
+  transform: translate(-50%, -44%);
+  pointer-events: none;
+}
+.pod-mac-pip-expand .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+:root[data-theme] .app-shell .pod-mac-pip .pod-playback-strip {
+  display: none;
+}
