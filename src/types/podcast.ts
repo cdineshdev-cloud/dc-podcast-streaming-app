@@ -21,7 +21,7 @@ export interface Podcast {
   status: PublicationStatus;
 }
 
-export type PlaylistAvailability = "online-offline" | "online-only";
+export type PlaylistAvailability = "online-offline" | "online-only" | "offline-only";
 
 export interface Playlist {
   availability?: PlaylistAvailability;
