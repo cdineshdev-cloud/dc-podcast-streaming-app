@@ -769,3 +769,129 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
+/* === Vocabs-inspired Sketch & Retro offset shadows + Focus paper-on-charcoal with Apple glassmorphism === */
+
+/* Sketch: crisp monochrome ink outline + hard offset shadow + frosted glass */
+:root[data-theme="sketch"] .app-shell {
+  --pod-glass-translucent: rgba(255, 255, 255, 0.82);
+  --pod-nav-translucent: rgba(255, 255, 255, 0.78);
+  --pod-card: rgba(255, 255, 255, 0.88);
+  --pod-glass-line: #18181b;
+  --pod-glass-shadow: 0 4px 0 #18181b, 0 12px 28px rgba(24, 24, 27, 0.08);
+}
+:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+  border: 1.5px solid #18181b;
+  background: var(--pod-card);
+  box-shadow: 0 3px 0 #18181b;
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1.5px solid #18181b;
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
+  border: 1.5px solid #18181b;
+  box-shadow: 0 2.5px 0 #18181b;
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #18181b;
+  color: #ffffff;
+  border-color: #18181b;
+  box-shadow: 0 2.5px 0 #18181b;
+}
+
+/* Retro: warm cream glass + brown ink outline + hard offset shadow + golden active pill */
+:root[data-theme="retro"] .app-shell {
+  --pod-glass-translucent: rgba(255, 249, 236, 0.84);
+  --pod-nav-translucent: rgba(255, 247, 227, 0.78);
+  --pod-card: rgba(255, 250, 240, 0.88);
+  --pod-glass-line: #3b2414;
+  --pod-glass-shadow: 0 4px 0 #3b2414, 0 12px 28px rgba(59, 36, 20, 0.12);
+}
+:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+  border: 1.5px solid #3b2414;
+  background: var(--pod-card);
+  box-shadow: 0 3px 0 #3b2414;
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1.5px solid #3b2414;
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
+  border: 1.5px solid #3b2414;
+  box-shadow: 0 2.5px 0 #3b2414;
+}
+:root[data-theme="retro"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #f5c84c;
+  color: #3b2414;
+  border-color: #3b2414;
+  box-shadow: 0 2.5px 0 #3b2414;
+}
+
+/* Focus: deep charcoal Apple glassmorphism + warm paper cards + golden yellow active pills */
+:root[data-theme="focus"] .app-shell {
+  --bg: #171715;
+  --surface: #23221f;
+  --surface-2: #2d2c28;
+  --text: #f6f4ee;
+  --muted: #b6b1a3;
+  --accent: #f5d354;
+  --accent-2: #e8c23a;
+  --pod-accent-text: #f5d354;
+  --pod-control-ink: #171715;
+  --pod-glass-translucent: rgba(34, 33, 29, 0.76);
+  --pod-nav-translucent: rgba(30, 29, 26, 0.74);
+  --pod-card: rgba(249, 246, 238, 0.94);
+  --pod-glass-line: rgba(255, 248, 224, 0.14);
+  --pod-glass-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  background: radial-gradient(ellipse at 95% 4%, rgba(245, 211, 84, 0.10), transparent 46%), radial-gradient(ellipse at 5% 95%, rgba(255, 248, 224, 0.06), transparent 45%), var(--bg);
+}
+:root[data-theme="focus"] .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+  border: 1px solid var(--pod-glass-line);
+  box-shadow: var(--pod-glass-shadow);
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
+  background: var(--pod-card);
+  color: #1c1b18;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(h3, strong) {
+  color: #1c1b18;
+}
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(p, small, em, .episode-meta, .episode-number) {
+  color: #5a5548;
+}
+:root[data-theme="focus"] .app-shell :is(.episode-row .episode-play, .episode-row .episode-actions button) {
+  color: #1c1b18;
+  border-color: rgba(28, 27, 24, 0.18);
+  background: rgba(28, 27, 24, 0.06);
+}
+:root[data-theme="focus"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
+  background: #f5d354;
+  color: #171715;
+  border-color: rgba(245, 211, 84, 0.6);
+  box-shadow: 0 4px 16px rgba(245, 211, 84, 0.25);
+}
+:root[data-theme="focus"] .app-shell .search-box {
+  background: rgba(38, 37, 33, 0.78);
+  border: 1px solid rgba(255, 248, 224, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+@supports (backdrop-filter: blur(10px)) {
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.sidebar, .mini-player, .mobile-nav::before) {
+    backdrop-filter: blur(16px) saturate(1.22);
+    -webkit-backdrop-filter: blur(16px) saturate(1.22);
+  }
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row) {
+    backdrop-filter: blur(12px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root:is([data-theme="sketch"], [data-theme="retro"], [data-theme="focus"]) .app-shell :is(.sidebar, .mini-player, .mobile-nav::before, .catalog-card, .episode-row) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
