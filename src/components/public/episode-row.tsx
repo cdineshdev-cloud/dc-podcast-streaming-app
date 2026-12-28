@@ -16,6 +16,7 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable, shared
   // available offline. Match the exact media identity, just like playEpisode.
   const video = Boolean(episode.youtubeVideoId);
   const restricted = player.isOnlineOnly?.(episode) ?? episode.playlistAvailability === "online-only";
+  const offlineOnly = player.isOfflineOnly?.(episode) ?? episode.playlistAvailability === "offline-only";
   const eligible = player.canDownload?.(episode) ?? (!restricted && !video && !!episode.audioUrl);
   const description=displayEpisodeDescription(episode.title,episode.description);
   const isCurrent = !video && player.current?.id === episode.id && player.current.audioUrl === episode.audioUrl;
@@ -35,7 +36,7 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable, shared
           <h3>{episode.title}</h3>
         </div>
         {description ? <p>{description}</p> : null}
-        <div className="episode-meta">{shared ? <strong role="status">Shared episode</strong> : null}<span>{formatTime(episode.duration)}</span>{video ? <span>YouTube · {youtubeAvailable ? "Watch online" : "Unavailable"}</span> : null}{!video && restricted && downloaded ? <span>Saved copy retained</span> : !video && downloaded ? <span className="success-text">Offline ready</span> : null}</div>
+        <div className="episode-meta">{shared ? <strong role="status">Shared episode</strong> : null}<span>{formatTime(episode.duration)}</span>{video ? <span>YouTube · {youtubeAvailable ? "Watch online" : "Unavailable"}</span> : null}{!video && restricted && downloaded ? <span>Saved copy retained</span> : !video && downloaded ? <span className="success-text">Offline ready</span> : null}{!video && offlineOnly && !downloaded ? <span>Offline only · Download to listen</span> : !video && restricted && !downloaded ? <span>Online only</span> : null}</div>
         {player.downloadErrors[episode.id] ? <p className="episode-download-error" role="status">{player.downloadErrors[episode.id]}</p> : null}
         {percent > 0 && percent < 95 ? <div className="resume-bar" role="progressbar" aria-label={`Listening progress: ${episode.title}`} aria-valuenow={Math.round(percent)}><span style={{ width: `${percent}%` }} /></div> : null}
       </div>
