@@ -213,7 +213,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       else dialog.setAttribute("open","");
     }
     dialogMode.current=target;
-  }, [selected,status.visible,minimized]);
+  }, [selected,status.visible,minimized,savedVisible]);
   useEffect(()=>{onDockChange?.(!!(minimized&&selected?.approved&&status.visible));return()=>onDockChange?.(false);},[minimized,selected?.approved,status.visible,onDockChange]);
   const closePlayer = () => {
     // X is a dismissal, never a second visual player. The normal
