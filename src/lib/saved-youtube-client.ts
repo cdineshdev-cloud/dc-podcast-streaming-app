@@ -40,10 +40,10 @@ function load(): void {
       const parsed: unknown = JSON.parse(raw);
       cached = Array.isArray(parsed)
         ? parsed.filter(isValidYoutubeResult).map((item) => ({
-            id: youtubeVideoId(item.id) || item.id,
+            id: youtubeVideoId.test(item.id) ? item.id : item.id,
             title: item.title,
             channel: item.channel,
-            thumbnail: item.thumbnail || youtubeThumbnail(item.id),
+            thumbnail: youtubeThumbnail(item.thumbnail, item.id) ?? ("https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg"),
           }))
         : [];
     }
@@ -85,7 +85,7 @@ export function getEmptySavedSnapshot(): YoutubeResult[] {
 
 export function toggleLocalSavedYoutube(video: YoutubeResult): boolean {
   const current = getLocalSavedSnapshot();
-  const id = youtubeVideoId(video.id) || video.id;
+  const id = youtubeVideoId.test(video.id) ? video.id : video.id;
   const exists = current.some((item) => item.id === id);
   if (exists) {
     persist(current.filter((item) => item.id !== id));
@@ -95,7 +95,7 @@ export function toggleLocalSavedYoutube(video: YoutubeResult): boolean {
     id,
     title: video.title?.trim() || "Saved YouTube video",
     channel: video.channel?.trim() || "YouTube",
-    thumbnail: video.thumbnail?.trim() || youtubeThumbnail(id),
+    thumbnail: youtubeThumbnail(video.thumbnail?.trim(), id) ?? ("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"),
   };
   persist([normalized, ...current]);
   return true;
