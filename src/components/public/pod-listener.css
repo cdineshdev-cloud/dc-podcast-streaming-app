@@ -777,9 +777,9 @@
   --pod-nav-translucent: rgba(255, 255, 255, 0.78);
   --pod-card: rgba(255, 255, 255, 0.88);
   --pod-glass-line: #18181b;
-  --pod-glass-shadow: 0 4px 0 #18181b, 0 12px 28px rgba(24, 24, 27, 0.08);
+  --pod-glass-shadow: 0 12px 28px rgba(24, 24, 27, 0.08);
 }
-:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
   border: 1.5px solid #18181b;
   background: var(--pod-card);
   box-shadow: 0 3px 0 #18181b;
@@ -790,13 +790,16 @@
 }
 :root[data-theme="sketch"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
   border: 1.5px solid #18181b;
-  box-shadow: 0 2.5px 0 #18181b;
+  box-shadow: none;
 }
 :root[data-theme="sketch"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
   background: #18181b;
   color: #ffffff;
   border-color: #18181b;
-  box-shadow: 0 2.5px 0 #18181b;
+  box-shadow: none;
+}
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) svg {
+  color: #ffffff;
 }
 
 /* Retro: warm cream glass + brown ink outline + hard offset shadow + golden active pill */
@@ -805,9 +808,9 @@
   --pod-nav-translucent: rgba(255, 247, 227, 0.78);
   --pod-card: rgba(255, 250, 240, 0.88);
   --pod-glass-line: #3b2414;
-  --pod-glass-shadow: 0 4px 0 #3b2414, 0 12px 28px rgba(59, 36, 20, 0.12);
+  --pod-glass-shadow: 0 12px 28px rgba(59, 36, 20, 0.12);
 }
-:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .search-box, .downloaded-playlist) {
+:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
   border: 1.5px solid #3b2414;
   background: var(--pod-card);
   box-shadow: 0 3px 0 #3b2414;
@@ -818,13 +821,13 @@
 }
 :root[data-theme="retro"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
   border: 1.5px solid #3b2414;
-  box-shadow: 0 2.5px 0 #3b2414;
+  box-shadow: none;
 }
 :root[data-theme="retro"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) {
   background: #f5c84c;
   color: #3b2414;
   border-color: #3b2414;
-  box-shadow: 0 2.5px 0 #3b2414;
+  box-shadow: none;
 }
 
 /* Focus: deep charcoal Apple glassmorphism + warm paper cards + golden yellow active pills */
@@ -1016,96 +1019,6 @@
   }
 }
 
-/* === Floating Circle Island compact playback orb === */
-.pod-audio-mini-circle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.pod-audio-mini-circle:hover {
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-}
-.mini-player.pod-circle-island {
-  width: 64px;
-  height: 64px;
-  min-width: 64px;
-  padding: 0;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--pod-glass);
-  border: 1.5px solid var(--pod-glass-line);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28), 0 0 18px color-mix(in srgb, var(--accent) 32%, transparent);
-  overflow: visible;
-}
-.pod-circle-island-btn {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: grab;
-  touch-action: none;
-}
-.pod-circle-island.is-dragging .pod-circle-island-btn {
-  cursor: grabbing;
-}
-.pod-circle-island-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-.pod-circle-island-track {
-  fill: none;
-  stroke: color-mix(in srgb, var(--text) 16%, transparent);
-  stroke-width: 3.5;
-}
-.pod-circle-island-fill {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
-  transition: stroke-dashoffset 0.25s linear;
-}
-.pod-circle-island-icon {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 45%, transparent));
-}
-@keyframes circle-island-pulse {
-  0%, 100% { transform: scale(1); }
-  50% { transform: scale(1.08); }
-}
-.pod-circle-island.is-playing .pod-circle-island-icon {
-  animation: circle-island-pulse 2s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pod-circle-island.is-playing .pod-circle-island-icon {
-    animation: none;
-  }
-}
 .pod-audio-mini-heading {
   display: flex;
   align-items: center;
@@ -1114,10 +1027,6 @@
 .pod-audio-mini-heading .now-playing-summary {
   flex: 1;
   min-width: 0;
-}
-.pod-audio-mini-circle {
-  width: 28px;
-  height: 28px;
 }
 
 @media (forced-colors: active) {
@@ -1128,7 +1037,7 @@
   }
 }
 
-.app-shell:has(.mini-player:not(.pod-circle-island)) .content-section {
+.app-shell:has(.mini-player) .content-section {
   padding-bottom: 260px;
 }
 
