@@ -1341,7 +1341,7 @@
   cursor: grab;
   user-select: none;
 }
-:root:is([data-theme="dark"], [data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-audio-mini.pod-mac-pip {
+:root:is([data-theme="focus"], [data-theme="dusk"]) .app-shell .pod-audio-mini.pod-mac-pip {
   background: rgba(16, 16, 18, 0.90);
   border-color: rgba(255, 255, 255, 0.14);
 }
