@@ -146,7 +146,7 @@ export function exportSavedYoutubePdf(
 
   const cardsHtml = items
     .map((item) => {
-      const watchUrl = youtubeWatchUrl(item.id);
+      const watchUrl = youtubeWatchUrl(item.id) ?? "";
       const thumbUrl =
         youtubeThumbnail(item.thumbnail, item.id) ??
         "https://i.ytimg.com/vi/" + item.id + "/mqdefault.jpg";
