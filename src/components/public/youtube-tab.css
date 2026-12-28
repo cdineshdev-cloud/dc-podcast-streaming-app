@@ -354,8 +354,8 @@ html[data-pod-pip="true"] .youtube-official-frame {
   max-width: 360px;
 }
 
-.youtube-saved-panel .youtube-results img,
-.youtube-admin-saved-section .youtube-results img {
+.youtube-saved-panel .youtube-results article > button > img,
+.youtube-admin-saved-section .youtube-results article > button > img {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
