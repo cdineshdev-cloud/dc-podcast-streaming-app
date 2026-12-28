@@ -1071,9 +1071,10 @@
   padding: 0;
   border-radius: 16px;
   overflow: hidden;
-  background: var(--pod-glass);
+  background: var(--pod-glass); touch-action: none; cursor: grab; user-select: none;
   display: block;
-}
+} :root[data-theme] .app-shell .pod-audio-mini.pod-pip-mini.is-dragging { cursor: grabbing; }
+
 @media (max-width: 720px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
   :root[data-theme] .app-shell .pod-audio-mini.pod-pip-mini {
     width: min(224px, calc(100% - 24px - var(--pod-safe-left, 0px) - var(--pod-safe-right, 0px)));
@@ -1150,11 +1151,12 @@
   justify-content: space-between;
   padding: 4px 4px 0;
 }
-.pod-pip-handle {
+.pod-pip-handle {  position: absolute; top: 7px; left: 50%; transform: translateX(-50%);
+                   
   width: 28px;
   height: 3.5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.6);
   pointer-events: none;
 }
 :root[data-theme] .app-shell .pod-pip-btn {
