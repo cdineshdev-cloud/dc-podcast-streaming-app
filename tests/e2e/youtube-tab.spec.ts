@@ -22,6 +22,7 @@ test("optional YouTube fits standalone and embedded navs; approved players stop 
   page.on("pageerror", error => errors.push(error.message));
   await page.context().route("**/*", async route => {
     const r = route.request(), u = new URL(r.url());
+    if (u.origin === origin && u.pathname === "/api/youtube/saved") return route.fulfill({ status: 200, json: { visible: false, items: [], isAdmin: false } });
     if (u.origin === origin && u.pathname === "/api/youtube") {
       if (r.method() === "GET") { visibilityRequests++; return route.fulfill({ json: { visible: enabled, available: enabled, contact: "privacy@example.invalid" } }); }
       const payload=r.postDataJSON();
