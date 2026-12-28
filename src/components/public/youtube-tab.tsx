@@ -374,7 +374,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       <div className="youtube-mode-switch" role="group" aria-label="Video categories">
         <button type="button" aria-pressed={!shortMode&&!searched} onClick={()=>{setSearched(false);setVisibleLimit(12);setShortMode(false);setQuery("");setSuggesting(false);setMessage("");if(status.available&&!feedBusy)void loadFeed();}}>For you</button>
         <button type="button" aria-pressed={shortMode} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("shorts","Tamil English tech career communication mindset habits shorts");}}><PlaySquare size={17}/> Shorts</button>
-        <button type="button" aria-pressed={!shortMode&&searched} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("search","Tamil English mindset tech career personal finance communication podcast);}}>Podcasts</button>
+        <button type="button" aria-pressed={!shortMode&&searched} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("search","Tamil English mindset tech career personal finance communication podcast");}}>Podcasts</button>
       </div>
       <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic.query,false)}>{topic.label}</button>)}</div>
       <section aria-label={searched ? "YouTube search results" : "Podcast recommendations"} className={"youtube-results"+(shortMode?" youtube-shorts-results":"")}>
