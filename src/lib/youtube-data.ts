@@ -57,7 +57,7 @@ async function dataRequest(path: "search" | "videos", params: Record<string, str
 // videos.list supplies uploader-declared defaultAudioLanguage, whereas
 // defaultLanguage describes the title/description. Unknown audio fails closed.
 type AudioLanguage = "en" | "ta" | "hi";
-type VerifiedVideo = { item: YoutubeResult; language: AudioLanguage };
+type VerifiedVideo = { item: YoutubeResult; language: AudioLanguage; viewCount?: number };
 function metadataLanguage(value: unknown): string | null {
   if (typeof value !== "string" || value !== value.trim() || value.length > 35) return null;
   try { return new Intl.Locale(value).language; } catch { return null; }
@@ -79,16 +79,25 @@ async function verifiedDiscovery(candidates: YoutubeResult[], key: string, allow
   // One videos.list (max 50 IDs) for the entire candidate set, never one
   // request per video. Every candidate must have an exact matching metadata row.
   const metadata = await dataRequest("videos", {
-    part: "snippet", id: unique.map(item => item.id).join(","),
-    fields: "items(id,snippet/defaultAudioLanguage,snippet/defaultLanguage)",
+    part: "snippet,statistics", id: unique.map(item => item.id).join(","),
+    fields: "items(id,snippet/defaultAudioLanguage,snippet/defaultLanguage,statistics/viewCount)",
   }, key, 50);
   const allowed = new Map(metadata.flatMap(item => {
     const language = verifiedLanguage(item.snippet, allowHindi);
-    return typeof item.id === "string" && language ? [[item.id, language] as const] : [];
+    const rawViews = Number(object(item.statistics).viewCount);
+    const viewCount = Number.isFinite(rawViews) && rawViews > 0 ? rawViews : undefined;
+    return typeof item.id === "string" && language ? [[item.id, { language, viewCount }] as const] : [];
   }));
+  const seenTitles = new Set<string>();
   return unique.flatMap(item => {
-    const language = allowed.get(item.id);
-    return language && supportedTitle(item.title, allowHindi) ? [{ item, language }] : [];
+    const info = allowed.get(item.id);
+    if (!info || !supportedTitle(item.title, allowHindi)) return [];
+    const normalizedTitle = item.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (normalizedTitle.length >= 12) {
+      if (seenTitles.has(normalizedTitle)) return [];
+      seenTitles.add(normalizedTitle);
+    }
+    return [{ item, language: info.language, ...(info.viewCount !== undefined ? { viewCount: info.viewCount } : {}) }];
   });
 }
 export async function searchYoutube(query: string, key: string, short=false, allowHindi=false): Promise<YoutubeResult[]> {
@@ -155,7 +164,8 @@ export function diversifyFeatured(candidates: readonly FeaturedCandidate[], rand
   const age=(candidate:FeaturedCandidate)=>{const days=(now-Date.parse(candidate.item.publishedAt!))/86_400_000;return days<=7?0:days<=21?1:2};
   const count=<K>(map:Map<K,number>,key:K)=>map.get(key)??0;
   const mark=<K>(map:Map<K,number>,key:K)=>map.set(key,count(map,key)+1);
-  const score=(candidate:FeaturedCandidate)=>count(creators,candidate.creator)*16+count(languages,candidate.language)*4+count(topics,candidate.topic)*2+count(ages,age(candidate));
+  const popularity=(candidate:FeaturedCandidate)=>candidate.viewCount&&candidate.viewCount>0?Math.min(3,Math.log10(candidate.viewCount+1)*0.4):0;
+  const score=(candidate:FeaturedCandidate)=>count(creators,candidate.creator)*20+count(languages,candidate.language)*4+count(topics,candidate.topic)*2+count(ages,age(candidate))-popularity(candidate);
   while(remaining.length){
     let best=0;
     for(let i=1;i<remaining.length;i++)if(score(remaining[i])<score(remaining[best]))best=i;
@@ -170,7 +180,7 @@ export async function latestFeaturedYoutube(key:string):Promise<YoutubeResult[]>
     consumeBudget("recommendations");
     featuredInFlight=(async()=>{
       const after=new Date(Date.now()-45*24*60*60_000).toISOString();
-      const topics=[{q:"Indian English podcast interview learning life career habits",relevanceLanguage:"en"},{q:"Tamil podcast interviews personal growth study life finance",relevanceLanguage:"ta"}];
+      const topics=[{q:"tech cybersecurity IT jobs mindset podcast habits career communication personal finance interviews",relevanceLanguage:"en"},{q:"Tamil tech cybersecurity IT jobs mindset podcast habits study communication personal finance career",relevanceLanguage:"ta"}];
       const lists=await Promise.allSettled(topics.map(async topic=>{
         consumeBudget("search");
         return dataRequest("search",{part:"snippet",type:"video",...topic,regionCode:"IN",order:"relevance",publishedAfter:after,videoDuration:"long",safeSearch:"strict",maxResults:"24",fields:"items(id/videoId,snippet/title,snippet/channelTitle,snippet/channelId,snippet/publishedAt,snippet/thumbnails/medium/url)"},key,24);
