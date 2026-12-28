@@ -9,6 +9,11 @@ import { usePlaybackScrub } from "./use-playback-scrub";
 import { displayRemainingTime } from "./playback-controls";
 import { PlaybackStrip } from "./watch-ui";
 
+const DEFAULT_WIDTH = 224;
+const MIN_WIDTH = 180;
+const MAX_WIDTH = 380;
+const PRESET_WIDTHS = [224, 264, 328] as const;
+
 export function MiniPlayer() {
   const player = usePlayer();
   const summaryDescriptionId = useId();
@@ -20,9 +25,17 @@ export function MiniPlayer() {
   const sectionRef = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const offsetRef = useRef({ x: 0, y: 0 });
+  const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const widthRef = useRef(DEFAULT_WIDTH);
   const [dragging, setDragging] = useState(false);
-  const dragMovedRef = useRef(false);
+  const [resizing, setResizing] = useState(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; minX: number; maxX: number; minY: number; maxY: number } | null>(null);
+  const resizeRef = useRef<{ startX: number; startWidth: number; moved: boolean } | null>(null);
+
+  const clampWidth = useCallback((candidate: number) => {
+    const viewportCap = typeof window !== "undefined" ? Math.max(MIN_WIDTH, window.innerWidth - 24) : MAX_WIDTH;
+    return Math.round(Math.min(Math.min(MAX_WIDTH, viewportCap), Math.max(MIN_WIDTH, candidate)));
+  }, []);
 
   const clampToViewport = useCallback((candidate: { x: number; y: number }) => {
     const el = sectionRef.current;
@@ -46,7 +59,12 @@ export function MiniPlayer() {
   }, [offset]);
 
   useEffect(() => {
+    widthRef.current = width;
+  }, [width]);
+
+  useEffect(() => {
     const reclamp = () => {
+      setWidth((prev) => clampWidth(prev));
       setOffset((prev) => {
         if (!prev.x && !prev.y) return prev;
         const clamped = clampToViewport(prev);
@@ -61,7 +79,7 @@ export function MiniPlayer() {
       window.removeEventListener("resize", reclamp);
       observer?.disconnect();
     };
-  }, [clampToViewport, player.current?.id]);
+  }, [clampToViewport, clampWidth, player.current?.id]);
 
   function toggleMute() {
     if (player.volume > 0) {
@@ -84,7 +102,6 @@ export function MiniPlayer() {
     const maxX = Math.max(minX, window.innerWidth - margin - (baseLeft + box.width));
     const minY = margin - baseTop;
     const maxY = Math.max(minY, window.innerHeight - margin - (baseTop + box.height));
-    dragMovedRef.current = false;
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
@@ -101,11 +118,8 @@ export function MiniPlayer() {
   function onDragMove(event: PointerEvent<HTMLElement>) {
     const d = dragRef.current;
     if (!d) return;
-    const dx = event.clientX - d.startX;
-    const dy = event.clientY - d.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragMovedRef.current = true;
-    const nextX = Math.min(d.maxX, Math.max(d.minX, d.origX + dx));
-    const nextY = Math.min(d.maxY, Math.max(d.minY, d.origY + dy));
+    const nextX = Math.min(d.maxX, Math.max(d.minX, d.origX + (event.clientX - d.startX)));
+    const nextY = Math.min(d.maxY, Math.max(d.minY, d.origY + (event.clientY - d.startY)));
     setOffset({ x: Math.round(nextX), y: Math.round(nextY) });
   }
   function onDragEnd(event: PointerEvent<HTMLElement>) {
@@ -118,14 +132,50 @@ export function MiniPlayer() {
     setOffset((prev) => clampToViewport(prev));
   }
 
+  function onResizeStart(event: PointerEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    event.preventDefault();
+    resizeRef.current = { startX: event.clientX, startWidth: widthRef.current, moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setResizing(true);
+  }
+  function onResizeMove(event: PointerEvent<HTMLButtonElement>) {
+    const r = resizeRef.current;
+    if (!r) return;
+    const dx = r.startX - event.clientX;
+    if (Math.abs(dx) > 4) r.moved = true;
+    setWidth(clampWidth(r.startWidth + dx));
+  }
+  function onResizeEnd(event: PointerEvent<HTMLButtonElement>) {
+    const r = resizeRef.current;
+    if (!r) return;
+    resizeRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    setResizing(false);
+    if (!r.moved) {
+      const nextPreset = PRESET_WIDTHS.find((preset) => preset > widthRef.current + 8) ?? PRESET_WIDTHS[0];
+      setWidth(clampWidth(nextPreset));
+    }
+    setOffset((prev) => clampToViewport(prev));
+  }
+
   if (!player.current) return null;
   const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (scrub.position / duration) * 100)) : 0;
+  const tier = width >= 292 ? 3 : width >= 236 ? 2 : 1;
+  const iconSize = tier === 3 ? 16 : tier === 2 ? 17 : 19;
 
   return (
     <section
       ref={sectionRef}
-      className={`mini-player pod-audio-mini pod-mac-pip${dragging ? " is-dragging" : ""}`}
-      style={offset.x || offset.y ? { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` } : undefined}
+      className={`mini-player pod-audio-mini pod-mac-pip${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}`}
+      data-pip-tier={tier}
+      style={{
+        width: `${width}px`,
+        ...(offset.x || offset.y ? { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` } : {}),
+      }}
       onDragStart={(event) => event.preventDefault()}
       onPointerDown={onDragStart}
       onPointerMove={onDragMove}
@@ -138,8 +188,29 @@ export function MiniPlayer() {
       }}
       aria-label="Audio player"
     >
-      <div className="pod-mac-pip-grip" title="Drag to move (double-click to reset)" aria-hidden="true">
-        <span />
+      <div className="pod-mac-pip-topbar">
+        <button
+          type="button"
+          className="pod-mac-pip-resize"
+          onPointerDown={onResizeStart}
+          onPointerMove={onResizeMove}
+          onPointerUp={onResizeEnd}
+          onPointerCancel={onResizeEnd}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              const nextPreset = PRESET_WIDTHS.find((preset) => preset > widthRef.current + 8) ?? PRESET_WIDTHS[0];
+              setWidth(clampWidth(nextPreset));
+            }
+          }}
+          aria-label="Resize mini player"
+          title="Drag or tap to resize"
+        >
+          <span aria-hidden="true" />
+        </button>
+        <div className="pod-mac-pip-grip" title="Drag to move (double-click to reset)" aria-hidden="true">
+          <span />
+        </div>
       </div>
 
       <div className="pod-audio-mini-stage pod-mac-pip-stage" aria-hidden="true">
@@ -161,20 +232,24 @@ export function MiniPlayer() {
         </div>
 
         <div className="pod-mac-pip-icons">
-          <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds">
-            <RotateCcw size={17} strokeWidth={1.65} />
-            <small aria-hidden="true">10</small>
-          </button>
+          {tier >= 3 ? (
+            <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds">
+              <RotateCcw size={iconSize} strokeWidth={1.65} />
+              <small aria-hidden="true">10</small>
+            </button>
+          ) : null}
+
           <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>
-            {playRequested ? <Pause size={18} strokeWidth={1.75} /> : <Play size={18} strokeWidth={1.75} />}
+            {playRequested ? <Pause size={iconSize + 1} strokeWidth={1.75} /> : <Play size={iconSize + 1} strokeWidth={1.75} />}
           </button>
-          <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds">
-            <RotateCw size={17} strokeWidth={1.65} />
-            <small aria-hidden="true">10</small>
-          </button>
-          <button onClick={toggleMute} aria-label={player.volume ? "Mute" : "Unmute"}>
-            {player.volume ? <Volume2 size={17} strokeWidth={1.65} /> : <VolumeX size={17} strokeWidth={1.65} />}
-          </button>
+
+          {tier >= 3 ? (
+            <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds">
+              <RotateCw size={iconSize} strokeWidth={1.65} />
+              <small aria-hidden="true">10</small>
+            </button>
+          ) : null}
+
           <button
             className="now-playing-summary pod-mac-pip-expand"
             onClick={player.toggleExpanded}
@@ -182,14 +257,21 @@ export function MiniPlayer() {
             aria-describedby={summaryDescriptionId}
             aria-haspopup="dialog"
           >
-            <Maximize2 size={16} strokeWidth={1.65} aria-hidden="true" />
+            <Maximize2 size={iconSize - 1} strokeWidth={1.65} aria-hidden="true" />
             <span id={summaryDescriptionId} className="sr-only">
               {player.current.title}
               {player.playbackError ? " Playback unavailable. Tap Play to retry." : player.loading ? " Buffering…" : player.current.description.trim() !== player.current.title.trim() ? ` ${player.current.description}` : ""}
             </span>
           </button>
+
+          {tier >= 2 ? (
+            <button onClick={toggleMute} aria-label={player.volume ? "Mute" : "Unmute"}>
+              {player.volume ? <Volume2 size={iconSize} strokeWidth={1.65} /> : <VolumeX size={iconSize} strokeWidth={1.65} />}
+            </button>
+          ) : null}
+
           <button onClick={player.dismiss} aria-label="Close audio player">
-            <X size={17} strokeWidth={1.65} aria-hidden="true" />
+            <X size={iconSize} strokeWidth={1.65} aria-hidden="true" />
           </button>
         </div>
       </div>
