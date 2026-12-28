@@ -241,6 +241,8 @@ export function MiniPlayer() {
                 <small role="status">Playback unavailable. Tap Play to retry.</small>
               ) : player.loading ? (
                 <small role="status">Buffering…</small>
+              ) : player.current.description.trim() !== player.current.title.trim() ? (
+                <small>{player.current.description}</small>
               ) : null}
             </span>
             <span className="pod-pip-time" aria-hidden="true">
