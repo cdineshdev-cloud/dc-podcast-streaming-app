@@ -105,6 +105,8 @@ export function MiniPlayer() {
     } else player.setVolume(lastAudibleVolume.current);
   }
   function onDragStart(event: PointerEvent<HTMLElement>) {
+       const target = event.target as HTMLElement | null;
+       if (target?.closest("button, input, a")) return;
     if (event.button !== 0 && event.pointerType === "mouse") return;
     const box = sectionRef.current?.getBoundingClientRect();
     if (!box) return;
@@ -181,15 +183,19 @@ export function MiniPlayer() {
         setControlsVisible(true);
         clearHideTimer();
       }}
+         onPointerDown={onDragStart}
+         onPointerMove={onDragMove}
+         onPointerUp={onDragEnd}
+         onPointerCancel={onDragEnd}
+         onDoubleClick={(event) => {
+           const target = event.target as HTMLElement | null;
+           if (target?.closest("button, input, a")) return;
+           setOffset({ x: 0, y: 0 });
+         }}
       aria-label="Audio player"
     >
       <div
         className="pod-audio-mini-stage"
-        onPointerDown={onDragStart}
-        onPointerMove={onDragMove}
-        onPointerUp={onDragEnd}
-        onPointerCancel={onDragEnd}
-        onDoubleClick={() => setOffset({ x: 0, y: 0 })}
         title="Tap for controls, drag to move (double-click to reset)"
         aria-hidden="true"
       >
