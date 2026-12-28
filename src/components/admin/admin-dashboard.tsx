@@ -1,7 +1,6 @@
 "use client";
 
 import "./pod-admin.css";
-import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { YoutubeVisibilitySetting } from "./youtube-visibility-setting";
@@ -332,8 +331,8 @@ export function AdminDashboard({ email }: { email: string }) {
   const items = entity === "playlist" ? data.playlist : sortPlaylistItems(data.episode.filter((item) => item.playlistId === activePlaylistId));
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar" aria-label="Administration navigation"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod <small>Admin</small></strong></Link><nav aria-label="Content sections"><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
-      <main className="admin-main"><header><div><span className="eyebrow admin-secure-badge"><ShieldCheck aria-hidden="true" /> Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><Link href="/" prefetch={false} aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
+      <aside className="admin-sidebar" aria-label="Administration navigation"><a className="brand" href="/"><span><Headphones /></span><strong>Pod <small>Admin</small></strong></a><nav aria-label="Content sections"><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
+      <main className="admin-main"><header><div><span className="eyebrow admin-secure-badge"><ShieldCheck aria-hidden="true" /> Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><a href="/" aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</a><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
       <YoutubeVisibilitySetting />
         <SavedYoutubeSetting />
         <section id="editor" className="admin-section" aria-labelledby="admin-editor-title">
