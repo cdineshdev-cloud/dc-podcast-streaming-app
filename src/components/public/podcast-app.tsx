@@ -16,6 +16,7 @@ import { claimYoutube, releaseYoutube, subscribePodAudioIntent } from "@/lib/med
 import { ThemePicker } from "@/components/public/theme-picker";
 import { formatPlaylistDate } from "@/lib/format";
 import { sortPlaylistItems } from "@/lib/playlist-order";
+import { normalizeAvailability, playlistAvailabilityBadge, playlistAvailabilityMessage } from "@/lib/playlist-availability";
 import { useCatalog } from "@/lib/use-catalog";
 import { getOfflinePlaylists, rememberOfflinePlaylist } from "@/lib/listener-store";
 import { availableOfflineTracks, makeOfflinePlaylist, sameOfflinePlaylist, savePlaylistTracks } from "@/lib/offline-playlist";
@@ -311,7 +312,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
       {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
         <button className="catalog-card" key={playlist.id} onClick={() => setView({ type: "playlist", playlistId: playlist.id })} aria-label={`Open ${playlist.title}`}>
           <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} decorative />
-          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}</span>
+          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}<span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span></span>
         </button>
       ))}</div> : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
     </section>;
@@ -319,7 +320,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
 
   function renderSearch() {
     const hasQuery = Boolean(searchText.trim());
-    return <><div className="page-title"><span className="eyebrow">Find your next lesson</span><h1>Search</h1></div><label className="search-box"><Search /><span className="sr-only">Search podcasts and episodes</span><input autoFocus value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search Tamil or English titles…" /></label>{hasQuery ? <div className="search-results">{podcastSearch.length ? <Section title="Podcasts"><div className="card-grid compact">{podcastSearch.map((podcast) => <CatalogCard key={podcast.id} {...podcast} meta={`${podcast.episodeCount} episodes`} onOpen={() => setView({ type: "podcast", podcastId: podcast.id })} />)}</div></Section> : null}{playlistSearch.length ? <Section title="Playlists"><div className="card-grid compact">{playlistSearch.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section> : null}<Section title="Episodes">{episodeList(openEpisodeSearch, "No matching episodes", "Try a shorter or different phrase.")}</Section></div> : <EmptyState title="Search Pod playlists &amp; episodes" text="Podcast titles, playlists, episodes and descriptions are searchable." />}</>;
+    return <><div className="page-title"><span className="eyebrow">Find your next lesson</span><h1>Search</h1></div><label className="search-box"><Search /><span className="sr-only">Search podcasts and episodes</span><input autoFocus value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search Tamil or English titles…" /></label>{hasQuery ? <div className="search-results">{podcastSearch.length ? <Section title="Podcasts"><div className="card-grid compact">{podcastSearch.map((podcast) => <CatalogCard key={podcast.id} {...podcast} meta={`${podcast.episodeCount} episodes`} onOpen={() => setView({ type: "podcast", podcastId: podcast.id })} />)}</div></Section> : null}{playlistSearch.length ? <Section title="Playlists"><div className="card-grid compact">{playlistSearch.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} badge={playlistAvailabilityBadge(playlist.availability)} badgeTone={normalizeAvailability(playlist.availability)}  onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section> : null}<Section title="Episodes">{episodeList(openEpisodeSearch, "No matching episodes", "Try a shorter or different phrase.")}</Section></div> : <EmptyState title="Search Pod playlists &amp; episodes" text="Podcast titles, playlists, episodes and descriptions are searchable." />}</>;
   }
 
   function renderLibrary() {
@@ -367,7 +368,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     if (!podcast) return <EmptyState title="Podcast unavailable" text="This podcast may be unpublished." />;
     const playlists = catalog.playlists.filter((item) => item.podcastId === podcast.id);
     const episodes = catalog.episodes.filter((item) => item.podcastId === podcast.id);
-    return <><section className="collection-hero"><CoverArt {...podcast} size="hero" /><div><span className="eyebrow">Podcast</span><h1>{podcast.title}</h1><p>{podcast.description}</p><strong>{playlists.length} playlists · {episodes.length} episodes</strong>{episodes.length ? <button onClick={() => { const first=episodes[0]; if(first?.youtubeVideoId)playCatalogVideo(first); else if(first)void player.playEpisode(first, episodes); }} disabled={!!episodes[0]?.youtubeVideoId && !youtube.available}><Headphones /> Play latest</button> : null}</div></section><Section title="Playlists"><div className="card-grid">{playlists.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section><Section title="All Episodes">{episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}</Section></>;
+    return <><section className="collection-hero"><CoverArt {...podcast} size="hero" /><div><span className="eyebrow">Podcast</span><h1>{podcast.title}</h1><p>{podcast.description}</p><strong>{playlists.length} playlists · {episodes.length} episodes</strong>{episodes.length ? <button onClick={() => { const first=episodes[0]; if(first?.youtubeVideoId)playCatalogVideo(first); else if(first)void player.playEpisode(first, episodes); }} disabled={!!episodes[0]?.youtubeVideoId && !youtube.available}><Headphones /> Play latest</button> : null}</div></section><Section title="Playlists"><div className="card-grid">{playlists.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} badge={playlistAvailabilityBadge(playlist.availability)} badgeTone={normalizeAvailability(playlist.availability)} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section><Section title="All Episodes">{episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}</Section></>;
   }
 
   function renderPlaylist(playlistId: string, sharedEpisodeId?: string) {
@@ -382,7 +383,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
       <button className="playlist-back" onClick={backFromDetail}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
-      {playlist.availability === "online-only" ? <p>Online only</p> : null}
+      <p className="playlist-availability-subtext"><span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span> <span>{playlistAvailabilityMessage(playlist.availability)}</span></p>
       {offline.tracks.length ? <div className="playlist-download-controls">
         {ready && !activeBatch ? (
           <button className="playlist-back playlist-download is-ready" onClick={() => setView({ type: "offlinePlaylist", playlistId })}><CircleCheck aria-hidden="true" /> Downloaded · Open offline</button>
