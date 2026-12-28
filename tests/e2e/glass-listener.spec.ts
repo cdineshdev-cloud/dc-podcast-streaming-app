@@ -50,7 +50,6 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   const rows = page.locator(".episode-row");
   await expect(rows).toHaveCount(2);
   const title = (await rows.first().locator("h3").textContent())!;
-  const nextTitle = (await rows.nth(1).locator("h3").textContent())!;
   await rows.first().getByRole("button", { name: "Play " + title, exact: true }).click();
   const mini = page.getByRole("region", { name: "Audio player" });
   await expect(mini).toBeVisible();
@@ -63,14 +62,13 @@ test("glass listener adapts the real mini-player and desktop artwork without los
   if (touch) {
     const nav = page.getByRole("navigation", { name: "Mobile navigation" });
     await expect(nav).toBeVisible();
-    const next = mini.getByRole("button", { name: "Next episode", exact: true });
-    await expect(next).toBeVisible();
-    const box = (await next.boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    await next.click();
-    await expect(summary.locator("strong")).toHaveText(nextTitle);
-    await expect(summary).toHaveAccessibleDescription(new RegExp(nextTitle));
+    for (const name of ["Pause", "Open Now Playing", "Close audio player"]) {
+      const btn = mini.getByRole("button", { name, exact: true });
+      await expect(btn).toBeVisible();
+      const box = (await btn.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
   }
   const trigger = mini.getByRole("button", { name: "Open Now Playing" });
   await trigger.click();

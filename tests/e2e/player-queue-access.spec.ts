@@ -57,7 +57,7 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   }
   await expect(mini.locator(".pod-audio-mini-stage")).toBeVisible();
   await expect(mini.locator("video, iframe")).toHaveCount(0);
-  for (const name of ["Previous episode","Next episode","Rewind 10 seconds","Forward 10 seconds","Close audio player"]) {
+  for (const name of ["Pause","Open Now Playing","Close audio player"]) {
     const control = mini.getByRole("button",{name,exact:true});
     await expect(control).toBeVisible();
     const box = (await control.boundingBox())!;
@@ -65,9 +65,6 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
     expect(box.height).toBeGreaterThanOrEqual(44);
   }
   await page.screenshot({path:testInfo.outputPath("audio-mini-dock.png"),animations:"disabled"});
-  const miniNext = mini.getByRole("button", { name: "Next episode", exact: true });
-  await expect(miniNext).toBeEnabled();
-  if (!touch) await expect(mini.getByRole("button", { name: "Previous episode", exact: true })).toBeDisabled();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentSrc.startsWith("blob:") && audio.duration >= 40 && !audio.paused)).toBe(true);
   // The Media Session API exposes real audio metadata and state. A hidden
   // document event must not tear down or pause the actual HTMLAudio.
@@ -128,7 +125,6 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await next.press("Enter");
   await expect(full.getByRole("heading", { name: lastTitle, exact: true })).toBeVisible();
   await full.getByRole("button", { name: "Close Now Playing", exact: true }).click();
-  await expect(miniNext).toBeDisabled();
   await mini.getByRole("button", { name: "Open Now Playing" }).click();
   await prev.focus();
   await prev.press("Enter");
@@ -149,6 +145,5 @@ test("queue boundaries announce unavailable controls without losing keyboard foc
   await rows.first().getByRole("button", { name: "Play " + firstTitle, exact:true }).click();
   await expect(mini).toBeVisible();
   await expect.poll(() => page.locator("audio").evaluate((a:HTMLAudioElement) => a.currentTime)).toBeGreaterThanOrEqual(7);
-  await expect(miniNext).toBeEnabled();
 });
 

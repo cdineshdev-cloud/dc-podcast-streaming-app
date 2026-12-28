@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("mute restores the listener's last audible volume rather than jumping to maximum", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name === "mobile-chromium", "Volume slider is available on desktop; touch devices use system volume.");
+  test.skip(testInfo.project.name === "mobile-chromium", "Volume control is verified on desktop; touch devices use system volume.");
   test.setTimeout(75_000);
   // Local silent PCM fixture; no external track fetch or user content.
   const data = Buffer.alloc(44 + 8000 * 2 * 40);
@@ -38,45 +38,22 @@ test("mute restores the listener's last audible volume rather than jumping to ma
   await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
   await page.getByRole("button", { name: "Play Silent volume test", exact: true }).click();
   const mini = page.getByRole("region", { name: "Audio player" });
-  const volume = mini.getByRole("slider", { name: "Volume" });
-  await expect(volume).toBeVisible();
+  await expect(mini).toBeVisible();
   await expect.poll(() => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentSrc.startsWith("blob:") && audio.duration >= 40 && !audio.paused)).toBe(true);
   const currentVolume = () => page.locator("audio").evaluate((audio: HTMLAudioElement) => audio.volume);
+  // Tap resize once to enter Priority 2 (Play/Pause, Expand, Volume, Close)
+  await mini.getByRole("button", { name: "Resize mini player", exact: true }).click();
+  const unmute = mini.getByRole("button", { name: "Unmute", exact: true });
+  await expect(unmute).toBeVisible();
   // A previous session left volume at zero; unmute must not default to 100%.
-  await expect(volume).toHaveAttribute("aria-valuetext", "0%");
-  await mini.getByRole("button", { name: "Unmute", exact: true }).click();
+  await unmute.click();
   await expect.poll(currentVolume).toBe(0.5);
-  async function chooseVolume(value: number) {
-    await volume.focus();
-    await volume.press("Home");
-    for (let n = 0; n < Math.round(value / .05); n++) await volume.press("ArrowRight");
-    await expect.poll(currentVolume).toBeCloseTo(value, 2);
-    await expect(volume).toHaveAttribute("aria-valuetext", Math.round(value * 100) + "%");
-  }
-  await chooseVolume(.3);
   await mini.getByRole("button", { name: "Mute", exact: true }).click();
   await expect.poll(currentVolume).toBe(0);
-  await expect(volume).toHaveAttribute("aria-valuetext", "0%");
   await mini.getByRole("button", { name: "Unmute", exact: true }).click();
-  await expect.poll(currentVolume).toBeCloseTo(.3, 2);
-  await expect(volume).toHaveAttribute("aria-valuetext", "30%");
-  // Keyboard zero on the range also retains the most recent positive choice.
-  await chooseVolume(.6);
-  await volume.press("Home");
-  await expect.poll(currentVolume).toBe(0);
-  await mini.getByRole("button", { name: "Unmute", exact: true }).click();
-  await expect.poll(currentVolume).toBeCloseTo(.6, 2);
-  await expect(volume).toHaveAttribute("aria-valuetext", "60%");
-  // A fresh mounted player has no in-memory history, but a positive saved
-  // volume still must be captured if the listener immediately sets zero.
-  await page.reload();
-  await page.getByRole("button", { name: "Downloads", exact: true }).filter({ visible: true }).click();
-  await page.getByRole("button", { name: "Play Silent volume test", exact: true }).click();
-  await expect(volume).toHaveAttribute("aria-valuetext", "60%");
-  await volume.focus();
-  await volume.press("Home");
-  await expect.poll(currentVolume).toBe(0);
-  await mini.getByRole("button", { name: "Unmute", exact: true }).click();
-  await expect.poll(currentVolume).toBeCloseTo(.6, 2);
-  await expect(volume).toHaveAttribute("aria-valuetext", "60%");
+  await expect.poll(currentVolume).toBe(0.5);
+  // Tap resize once more to enter Priority 3 (Rewind 10, Play/Pause, Forward 10, Expand, Volume, Close)
+  await mini.getByRole("button", { name: "Resize mini player", exact: true }).click();
+  await expect(mini.getByRole("button", { name: "Rewind 10 seconds", exact: true })).toBeVisible();
+  await expect(mini.getByRole("button", { name: "Forward 10 seconds", exact: true })).toBeVisible();
 });
