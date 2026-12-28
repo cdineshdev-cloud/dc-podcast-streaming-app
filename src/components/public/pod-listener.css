@@ -1103,6 +1103,12 @@
 :root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage .cover-hero img {
   object-fit: cover;
 }
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage,
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
 :root[data-theme] .app-shell .pod-pip-mini .pod-playback-strip {
   position: absolute;
   left: 0;
@@ -1194,7 +1200,21 @@
 :root[data-theme] .app-shell .pod-pip-center.player-controls button small { display: none; }
 :root[data-theme] .app-shell .pod-pip-center.player-controls button[aria-disabled="true"] { opacity: 0.4; }
 :root[data-theme] .app-shell .pod-pip-mini .pod-pip-volume.volume-control { display: none; }
-:root[data-theme="focus"] .app-shell .youtube-results article .youtube-card-watch:hover { background: rgba(28, 27, 24, 0.06); color: #1c1b18; }
+.app-shell .youtube-results article,
+.app-shell .youtube-results article .youtube-card-watch { cursor: pointer; }
+.app-shell .youtube-results article { transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-theme="focus"] .app-shell .youtube-results article:hover {
+    transform: translateY(-2px);
+    border-color: rgba(245, 211, 84, 0.72);
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(245, 211, 84, 0.35);
+  }
+  :root[data-theme="focus"] .app-shell .youtube-results article:hover .youtube-card-watch,
+  :root[data-theme="focus"] .app-shell .youtube-results article .youtube-card-watch:hover {
+    background: rgba(245, 211, 84, 0.10);
+    color: #1c1b18;
+  }
+}
 .pod-pip-footer {
   position: relative;
   z-index: 1;
