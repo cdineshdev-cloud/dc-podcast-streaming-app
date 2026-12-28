@@ -895,3 +895,123 @@
     -webkit-backdrop-filter: none;
   }
 }
+/* === Draggable mini-player + Apple-standard seek/volume sliders with loading shimmer === */
+.pod-audio-mini-stage {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.pod-audio-mini.is-dragging .pod-audio-mini-stage {
+  cursor: grabbing;
+}
+.pod-audio-mini-stage::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: 2;
+}
+input[type="range"].apple-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  border: none;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--apple-slider-pct, 0%),
+    color-mix(in srgb, var(--text) 16%, transparent) var(--apple-slider-pct, 0%),
+    color-mix(in srgb, var(--text) 16%, transparent) 100%
+  );
+  transition: height 0.16s ease, filter 0.16s ease;
+}
+input[type="range"].apple-slider:hover,
+input[type="range"].apple-slider:active,
+input[type="range"].apple-slider:focus-visible {
+  height: 8px;
+}
+input[type="range"].apple-slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+input[type="range"].apple-slider::-webkit-slider-runnable-track {
+  height: 100%;
+  border-radius: 999px;
+  background: transparent;
+}
+input[type="range"].apple-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  margin-top: -3px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transform: scale(0.75);
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+input[type="range"].apple-slider:hover::-webkit-slider-thumb,
+input[type="range"].apple-slider:active::-webkit-slider-thumb,
+input[type="range"].apple-slider:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+  transform: scale(1);
+  margin-top: -2px;
+}
+input[type="range"].apple-slider::-moz-range-track {
+  height: 100%;
+  border-radius: 999px;
+  background: transparent;
+  border: none;
+}
+input[type="range"].apple-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+input[type="range"].apple-slider:hover::-moz-range-thumb,
+input[type="range"].apple-slider:active::-moz-range-thumb,
+input[type="range"].apple-slider:focus-visible::-moz-range-thumb {
+  opacity: 1;
+}
+@keyframes apple-slider-loading {
+  0% { background-position: 200% 0, 0 0; }
+  100% { background-position: -200% 0, 0 0; }
+}
+input[type="range"].apple-slider.is-loading {
+  background-image:
+    linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
+    linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--apple-slider-pct, 0%),
+      color-mix(in srgb, var(--text) 16%, transparent) var(--apple-slider-pct, 0%),
+      color-mix(in srgb, var(--text) 16%, transparent) 100%
+    );
+  background-size: 45% 100%, 100% 100%;
+  background-repeat: no-repeat, no-repeat;
+  animation: apple-slider-loading 1.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  input[type="range"].apple-slider.is-loading {
+    animation: none;
+  }
+}
