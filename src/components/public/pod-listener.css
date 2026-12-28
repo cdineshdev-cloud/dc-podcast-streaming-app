@@ -1253,9 +1253,9 @@
     min-height: 4px;
     margin: 0;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.65);
+    border: 1px solid #646570;
     --pod-range-rail: #e1e1ea;
-    --pod-range-edge: rgba(255, 255, 255, 0.72);
+    --pod-range-edge: #646570;
     background: linear-gradient(
       to right,
       var(--accent) 0%,
