@@ -2,7 +2,7 @@
 
 import "./pod-listener.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Search, PlaySquare } from "lucide-react";
+import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Bookmark, LogOut, Search, PlaySquare } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
@@ -23,6 +23,7 @@ import { availableOfflineTracks, makeOfflinePlaylist, sameOfflinePlaylist, saveP
 import { readEpisodePodLink, resolveSharedEpisode } from "@/lib/episode-pod-link";
 import { makeSavedPodLink, readSavedPodLink } from "@/lib/saved-pod-link";
 import type { Episode, OfflinePlaylist, PublicView } from "@/types/podcast";
+import type { YoutubeResult } from "@/lib/youtube-link";
 
 const navItems = [
   { type: "home" as const, label: "Home", icon: Home },
@@ -61,7 +62,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const updateAvailability = player.updateAvailability;
   const canDownload = player.canDownload;
   useEffect(() => { updateAvailability?.(catalog.playlists, catalog.episodes); }, [updateAvailability, catalog.playlists, catalog.episodes]);
-  type View = PublicView | { type: "youtube" } | { type: "sharedEpisode"; episodeId: string };
+  type View = PublicView | { type: "youtube" } | { type: "savedYoutube" } | { type: "sharedEpisode"; episodeId: string };
   const [view, setViewState] = useState<View>({ type: initialView });
   type RootView = "home"|"search"|"library"|"downloads"|"youtube";
   type Layer = "audio"|"video";
@@ -77,6 +78,22 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const videoController = useRef<YoutubePanelController>(null);
   const clearVideo = useCallback(() => {releaseYoutube();setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
   const youtube = useYoutubeAvailability(true, 0, clearVideo);
+  const [savedMeta, setSavedMeta] = useState<{ visible: boolean; items: YoutubeResult[]; isAdmin: boolean }>({ visible: false, items: [], isAdmin: false });
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/youtube/saved", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (alive) setSavedMeta({ visible: Boolean(data.visible), items: Array.isArray(data.items) ? data.items : [], isAdmin: Boolean(data.isAdmin) });
+      } catch {
+        // Ignore saved YouTube metadata fetch errors.
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  async function adminLogout() { try { await fetch("/api/auth/session", { method: "DELETE", cache: "no-store" }); } finally { setSavedMeta(prev => ({ ...prev, isAdmin: false })); } }
   useEffect(() => {
     if (catalogVideo && youtube.available) {
       const selected = catalog.episodes.find(episode=>episode.youtubeVideoId===catalogVideo);
@@ -406,13 +423,13 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
 
   const visibleNav = navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type==="playlist"||view.type==="podcast"||view.type==="sharedEpisode"?rootView:view.type;
-  const content = view.type === "youtube" ? null : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : view.type === "sharedEpisode" ? renderSharedEpisode(view.episodeId) : renderPlaylist(view.playlistId);
+  const content = view.type === "youtube" || view.type === "savedYoutube" ? null : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : view.type === "sharedEpisode" ? renderSharedEpisode(view.episodeId) : renderPlaylist(view.playlistId);
 
   return (
     <div className={(player.current || activeVideo ? "app-shell has-player" : "app-shell")+(videoDocked?" has-video-dock":"")+(player.current && !activeVideo ? " has-audio-dock" : "")}>
-      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><a href="/youtube/privacy">Privacy &amp; terms</a><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
-      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{!embedded && <InstallPodButton />}<ThemePicker listener /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || activeVideo || catalogVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={handleVideoSelected} onVideoUnavailable={clearVideo} onDockChange={setVideoDocked} onPresentationChange={onVideoPresentation} onBack={() => setView({type:"home"})} />}</div></main>
-      <nav className={"mobile-nav" + (youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
+      <aside className="sidebar"><div className="brand"><span><Headphones /></span><strong>Pod</strong></div><nav aria-label="Main navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon />{label}</button>)}{savedMeta.visible && <button className={navView === "savedYoutube" ? "active" : ""} aria-current={navView === "savedYoutube" ? "page" : undefined} onClick={() => setView({ type: "savedYoutube" })}><Bookmark />Saved</button>}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare />YouTube</button>}</nav><div className="sidebar-footer"><a href="/youtube/privacy">Privacy &amp; terms</a><small>{loading ? "Syncing catalog…" : error ? "Catalog unavailable" : "Live catalog"}</small></div></aside>
+      <main className="main-content"><OfflineBanner embedded={embedded} /><header className="topbar"><button className="mobile-brand" onClick={() => setView({ type: "home" })}><Headphones /> Pod</button><div className="topbar-actions">{savedMeta.isAdmin && <button type="button" className="admin-listener-logout" aria-label="Sign out admin" title="Sign out admin" onClick={() => void adminLogout()}><LogOut size={18} aria-hidden="true" /></button>}{!embedded && <InstallPodButton />}<ThemePicker listener /></div></header><div className="content-wrap">{content}{(view.type === "youtube" || view.type === "savedYoutube" || activeVideo || catalogVideo) && <YoutubePanel availability={youtube} remote={embedded} showDiscovery={view.type === "youtube"} showSaved={view.type === "savedYoutube"} savedVisible={savedMeta.visible} cloudSaved={savedMeta.items} isAdmin={savedMeta.isAdmin} onCloudSavedChange={(items: YoutubeResult[]) => setSavedMeta(prev => ({ ...prev, items }))} videoOwned={!!activeVideo} controllerRef={videoController} onVideoIntent={pauseForVideo} onVideoSelected={handleVideoSelected} onVideoUnavailable={clearVideo} onDockChange={setVideoDocked} onPresentationChange={onVideoPresentation} onBack={() => setView({type:"home"})} />}</div></main>
+      <nav className={"mobile-nav" + (savedMeta.visible && youtube.visible ? " youtube-six-nav" : savedMeta.visible || youtube.visible ? " youtube-five-nav" : "")} aria-label="Mobile navigation">{visibleNav.map(({ type, label, icon: Icon }) => <button key={type} className={navView === type ? "active" : ""} aria-current={navView === type ? "page" : undefined} onClick={() => setView({ type })}><Icon /><span>{label}</span></button>)}{savedMeta.visible && <button className={navView === "savedYoutube" ? "active" : ""} aria-current={navView === "savedYoutube" ? "page" : undefined} onClick={() => setView({ type: "savedYoutube" })}><Bookmark /><span>Saved</span></button>}{youtube.visible && <button className={navView === "youtube" ? "active" : ""} aria-current={navView === "youtube" ? "page" : undefined} onClick={openYoutube}><PlaySquare /><span>YouTube</span></button>}</nav>
       {!activeVideo && <><MiniPlayer /><NowPlaying /></>}
     </div>
   );
