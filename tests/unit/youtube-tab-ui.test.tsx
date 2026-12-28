@@ -180,7 +180,7 @@ it("reveals the next 12 cards without another provider request",async()=>{
   expect(screen.queryByRole("button",{name:"Watch More fixture 13 (result 13)"})).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Show more"}));
   expect(screen.getByRole("button",{name:"Watch More fixture 24 (result 24)"})).toBeVisible();
-  expect(screen.queryByRole("button",{name:"Show more"})).toBeNull();
+  expect(screen.queryByRole("button",{name:"Show more"})).not.toBeNull();
   expect(feedMock).toHaveBeenCalledTimes(1);
   expect(fetchMock).not.toHaveBeenCalled();
 });

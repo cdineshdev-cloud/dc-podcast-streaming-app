@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { ArrowLeft, Bookmark, Cloud, Download, HardDrive, Headphones, Home, Library, Plus, Search, PlaySquare, Link2, X, ChevronDown, ChevronRight, ChevronUp, ExternalLink, MoreHorizontal } from "lucide-react";
 import { ThemePicker } from "./theme-picker";
-import { parseYoutubeVideo, hasHindiSearchIntent, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, youtubeResumePosition, type YoutubeResult, type YoutubeAvailability } from "@/lib/youtube-link";
+import { parseYoutubeVideo, hasHindiSearchIntent, youtubeVideoId, youtubeWatchUrl, youtubeThumbnail, PODCAST_DISCOVERY_QUERY, PODCAST_TOPICS, FOR_YOU_MORE_QUERIES, CATEGORY_MORE_QUERIES, youtubeResumePosition, type YoutubeResult, type YoutubeAvailability } from "@/lib/youtube-link";
 import { useYoutubeAvailability } from "./youtube-availability";
 import { OfficialYoutubePlayer } from "./official-youtube-player";
 import { CopyLink, useMinimizeSwipe } from "@/components/player/watch-ui";
@@ -75,7 +75,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const [visible, setVisible] = useState(true); const localSaved = useSyncExternalStore(subscribeLocalSaved, getLocalSavedSnapshot, getEmptySavedSnapshot); const localSavedIds = new Set(localSaved.map(item => item.id)); const cloudSavedIds = new Set((cloudSaved ?? []).map(item => item.id)); const [saveMenuId, setSaveMenuId] = useState<string | null>(null); const [savedLink, setSavedLink] = useState(""); const [savedTitle, setSavedTitle] = useState(""); const [savedBusy, setSavedBusy] = useState(false); const [savedNotice, setSavedNotice] = useState("");
   const [feed, setFeed] = useState<YoutubeResult[]>([]), [feedError, setFeedError] = useState("");
   const [hindiResults,setHindiResults]=useState(false);
-  const [feedBusy, setFeedBusy] = useState(false), [searched, setSearched] = useState(false), [shortMode,setShortMode]=useState(false), [feedLoaded,setFeedLoaded]=useState(false), [visibleLimit,setVisibleLimit]=useState(12);
+  const [feedBusy, setFeedBusy] = useState(false), [searched, setSearched] = useState(false), [shortMode,setShortMode]=useState(false), [feedLoaded,setFeedLoaded]=useState(false), [visibleLimit,setVisibleLimit]=useState(12); const [activeTopic,setActiveTopic]=useState<string|null>(null); const [loadingMore,setLoadingMore]=useState(false); const moreCursor=useRef(0);
   const [suggesting, setSuggesting] = useState(false), [linkOpen, setLinkOpen] = useState(false), [playerMenu, setPlayerMenu] = useState(false);
   const feedPending = useRef<AbortController | null>(null);
   const suggestionPending = useRef<AbortController | null>(null);
@@ -292,7 +292,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
   const frame = Boolean(status.visible && status.available && visible && activeAllowed && selected?.approved && largeEnough && inView);
   const swipe = useMinimizeSwipe(minimizePlayer, !minimized && !shortMode);
   const allCards = searched ? results : feed;
-  const cards=allCards.slice(0,visibleLimit);
+  const cards=allCards.slice(0,visibleLimit); async function handleShowMore() { if (allCards.length > cards.length) { setVisibleLimit(current => current + 12); return; } if (loadingMore || busy || !status.available) return; const pool = searched ? (activeTopic && CATEGORY_MORE_QUERIES[activeTopic] ? CATEGORY_MORE_QUERIES[activeTopic] : [`${query.trim()} podcast`, `${query.trim()} interview`, `${query.trim()} Tamil`, `${query.trim()} English`]) : FOR_YOU_MORE_QUERIES; const nextQuery = pool[moreCursor.current++ % pool.length]; const controller = new AbortController(); const timeout = window.setTimeout(() => controller.abort(), 20_000); setLoadingMore(true); try { const data = await youtubeRequest({ action: shortMode ? "shorts" : "search", query: nextQuery }, controller.signal); if (controller.signal.aborted || document.visibilityState !== "visible") return; const incoming = readResults(data); const existing = new Set((searched ? results : feed).map(item => item.id)); const unique = incoming.filter(item => !existing.has(item.id)); if (searched) setResults(current => [...current, ...unique]); else setFeed(current => [...current, ...unique]); setVisibleLimit(current => current + 12); } catch { /* keep existing results on transient error */ } finally { window.clearTimeout(timeout); setLoadingMore(false); } }
   const playbackCards = catalogQueue ?? allCards;
   const selectedIndex = selected ? playbackCards.findIndex(item => item.id === selected.id) : -1;
   const upNext = selectedIndex >= 0 ? playbackCards.slice(selectedIndex + 1) : playbackCards.filter(item => item.id !== selected?.id);
@@ -372,11 +372,11 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       </dialog>}
       {busy && <p role="status">Checking YouTube…</p>}{message && <p role="status">{message}</p>}
       <div className="youtube-mode-switch" role="group" aria-label="Video categories">
-        <button type="button" aria-pressed={!shortMode&&!searched} onClick={()=>{setSearched(false);setVisibleLimit(12);setShortMode(false);setQuery("");setSuggesting(false);setMessage("");if(status.available&&!feedBusy)void loadFeed();}}>For you</button>
+        <button type="button" aria-pressed={!shortMode&&!searched} onClick={()=>{setSearched(false);setActiveTopic(null);moreCursor.current=0;setVisibleLimit(12);setShortMode(false);setQuery("");setSuggesting(false);setMessage("");if(status.available&&!feedBusy)void loadFeed();}}>For you</button>
         <button type="button" aria-pressed={shortMode} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("shorts","Tamil Indian study habits podcast clips");}}><PlaySquare size={17}/> Shorts</button>
         <button type="button" aria-pressed={!shortMode&&searched} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("search","Indian podcasts learning life habits");}}>Podcasts</button>
       </div>
-      <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic.query,false)}>{topic.label}</button>)}</div>
+      <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" aria-pressed={searched && activeTopic === topic.label} disabled={!status.available || busy} onClick={() => { setActiveTopic(topic.label); moreCursor.current = 0; submitSearch(topic.query,false); }}>{topic.label}</button>)}</div>
       <section aria-label={searched ? "YouTube search results" : "Podcast recommendations"} className={"youtube-results"+(shortMode?" youtube-shorts-results":"")}>
         <div className="youtube-results-heading"><h2>{shortMode ? "Short videos" : searched ? query.trim()?"Results for “"+query.trim()+"”":"Search results" : "Latest podcasts"}</h2>{searched && <button type="button" disabled={busy} onClick={() => { setSearched(false); setShortMode(false); setQuery(""); setSuggesting(false); setMessage(""); if(status.available&&!feedBusy)void loadFeed(); }}>See recommendations</button>}</div>
         {!searched && <>{feedError && <p role="status">{feedError} <button disabled={feedBusy || !status.available} onClick={() => void loadFeed()}>Retry</button></p>}{feedLoaded&&!feedBusy&&!feedError&&status.available&&!feed.length&&<p>No recommendations with English or Tamil audio metadata were found. <button onClick={()=>void loadFeed()}>Retry</button></p>}</>}
@@ -389,7 +389,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
           </button>
 
         {renderSaveControl(item)}</article>)}</div>
-        {allCards.length>cards.length&&<button className="youtube-show-more" type="button" onClick={()=>setVisibleLimit(current=>current+12)}>Show more <span aria-hidden="true">↓</span></button>}
+        {cards.length > 0 && status.available && (allCards.length > cards.length || (!shortMode && !busy)) && <button className="youtube-show-more" type="button" disabled={loadingMore} onClick={() => void handleShowMore()}>{loadingMore ? "Loading more…" : <>Show more <span aria-hidden="true">↓</span></>}</button>}
       </section>
       <footer className="youtube-privacy-footer"><a href="/youtube/privacy" target={remote?"_blank":undefined} rel={remote?"noopener":undefined}>Privacy &amp; terms</a></footer>
     </>)}

@@ -39,21 +39,7 @@ export function youtubeThumbnail(value: unknown, id: string): string | undefined
 export const hasHindiSearchIntent = (query: string): boolean =>
  !/\b(?:no|not|without|exclude|avoid|except)\s+hindi\b/i.test(query) && (/\bhindi\b/i.test(query) || [...query].some(char => /\p{Script=Devanagari}/u.test(char) && /\p{Letter}/u.test(char)));
 export const PODCAST_DISCOVERY_QUERY = "featured";
-export const PODCAST_TOPICS = [
-  { label: "Tech", query: "tech podcast career English" },
-  { label: "Cybersecurity jobs", query: "cybersecurity jobs career roadmap" },
-  { label: "IT jobs", query: "IT jobs career advice" },
-  { label: "Interviews", query: "Indian podcast interviews" },
-  { label: "Mindset", query: "Indian podcast growth mindset" },
-  { label: "Habits", query: "Indian podcast daily habits" },
-  { label: "Study skills", query: "Indian Tamil English podcast study skills learning focus" },
-  { label: "Lifestyle", query: "Indian podcast healthy lifestyle daily habits" },
-  { label: "Personal finance", query: "Indian personal finance podcast money habits" },
-  { label: "Career", query: "Indian career growth podcast skills" },
-  { label: "Communication", query: "communication skills podcast improve" },
-  { label: "Tamil podcasts", query: "Tamil personal development podcast" },
-  { label: "English podcasts", query: "English personal development podcasts India" },
-];
+export const PODCAST_TOPICS = [{ label: "Personal Growth", query: "Personal growth podcasts India" }, { label: "Learning", query: "Deep learning and study techniques" }, { label: "Technology", query: "Technology podcasts India" }, { label: "Career & Finance", query: "Career development personal finance India" }, { label: "Lifestyle", query: "Indian podcast healthy lifestyle daily habits" }, { label: "Podcasts & Stories", query: "Indian entrepreneur interviews podcast" }, { label: "Cybersecurity", query: "Cybersecurity career roadmap India" }, { label: "Interviews", query: "Indian podcast interviews" }, { label: "Mindset", query: "Indian podcast growth mindset" }, { label: "Habits", query: "Indian podcast daily habits" }, { label: "Study skills", query: "Indian Tamil English podcast study skills learning focus" }, { label: "Communication", query: "communication skills podcast improve" }, { label: "Tamil podcasts", query: "Tamil personal development podcast" }, { label: "English podcasts", query: "English personal development podcasts India" }]; export const FOR_YOU_MORE_QUERIES: string[] = ["Indian entrepreneur interviews", "Tamil personal development podcast", "Mindset transformation interviews", "Technology podcasts India", "Daily discipline and habits", "Self improvement Tamil", "Personal finance India podcast", "Productivity and focus English", "Indian startup founder podcast", "Life lessons interviews"]; export const CATEGORY_MORE_QUERIES: Record<string, string[]> = { Cybersecurity: ["Cybersecurity for absolute beginners", "SOC analyst fresher roadmap", "Computer networking fundamentals", "Linux for cybersecurity beginners", "Python for cybersecurity beginners", "Cybersecurity interview preparation India", "Web application security fundamentals", "Blue team beginner tutorials"], "Personal Growth": ["Mindset transformation interviews", "Self improvement Tamil", "Life lessons interviews", "Personal development English India"], Learning: ["Learning strategies for beginners", "Productivity and focus English", "Study skills Tamil podcast", "How to build professional skills"], Technology: ["Technology career podcasts", "AI software engineering podcast India", "Tamil tech podcast latest", "Indian startup founder podcast"], "Career & Finance": ["Personal finance India podcast", "Career development India", "How to build professional skills", "IT jobs career advice"], Lifestyle: ["Daily discipline and habits", "Healthy lifestyle India", "Productivity and focus English", "Tamil healthy lifestyle podcast"], "Podcasts & Stories": ["Indian podcasts English", "Long form interviews India", "Indian startup founder podcast", "Tamil podcast interviews"] };
 const positionKey = "pod:youtube-session-positions:v1";
 const memory = new Map<string, number>();
 export function youtubeResumePosition(id: string): number {

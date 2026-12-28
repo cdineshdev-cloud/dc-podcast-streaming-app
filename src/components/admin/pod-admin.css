@@ -155,9 +155,9 @@
  :root:is([data-theme="light"],[data-theme="dark"]) :is(.admin-shell,.admin-login){background:var(--bg)}
 }
 
-.youtube-admin-setting { padding:12px; margin-block:8px; border-radius:14px; background:var(--surface); border:1px solid var(--line); }
-.youtube-admin-setting summary { cursor:pointer; min-height:44px; }
-.youtube-admin-setting label { display:flex; gap:8px; align-items:center; min-height:44px; }
+.youtube-admin-setting { padding:14px 18px; margin-block:10px; border-radius:16px; background:var(--admin-glass-solid,var(--surface)); border:1px solid var(--admin-line,var(--line)); box-shadow:0 6px 20px -14px rgba(0,0,0,.35); transition:border-color .18s ease,box-shadow .18s ease,background .18s ease; } .youtube-admin-setting:hover { border-color:color-mix(in srgb,var(--accent) 40%,var(--admin-line,var(--line))); box-shadow:0 10px 26px -16px rgba(0,0,0,.45); }
+.youtube-admin-setting summary { cursor:pointer; min-height:44px; font-weight:650; letter-spacing:-.01em; padding:4px 2px; list-style-position:outside; }
+.youtube-admin-setting label { display:flex; gap:10px; align-items:center; min-height:44px; padding:8px 12px; border-radius:11px; cursor:pointer; accent-color:var(--accent); transition:background .15s ease; } .youtube-admin-setting label:hover { background:var(--admin-tile,var(--surface-2)); } .admin-shell .admin-section { transition:border-color .18s ease,box-shadow .18s ease; } .admin-shell .admin-main>header { padding-bottom:6px; border-bottom:1px solid color-mix(in srgb,var(--admin-line,var(--line)) 70%,transparent); } .admin-shell :is(input,select,textarea):focus-visible { outline:2px solid color-mix(in srgb,var(--accent) 75%,transparent); outline-offset:2px; }
 
 .youtube-admin-upload{display:grid;gap:.7rem;align-items:start}
 .youtube-admin-upload>label{display:flex;gap:.55rem;align-items:flex-start;font-size:.9rem}
