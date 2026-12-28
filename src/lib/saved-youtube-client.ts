@@ -43,7 +43,7 @@ function load(): void {
             id: youtubeVideoId.test(item.id) ? item.id : item.id,
             title: item.title,
             channel: item.channel,
-            thumbnail: youtubeThumbnail(item.thumbnail, item.id) ?? ("https://i.ytimg.com/vi/" + item.id + "/hqdefault.jpg"),
+            thumbnail: youtubeThumbnail(item.thumbnail, item.id) ?? ("https://i.ytimg.com/vi/" + item.id + "/mqdefault.jpg"),
           }))
         : [];
     }
@@ -95,7 +95,7 @@ export function toggleLocalSavedYoutube(video: YoutubeResult): boolean {
     id,
     title: video.title?.trim() || "Saved YouTube video",
     channel: video.channel?.trim() || "YouTube",
-    thumbnail: youtubeThumbnail(video.thumbnail?.trim(), id) ?? ("https://i.ytimg.com/vi/" + id + "/hqdefault.jpg"),
+    thumbnail: youtubeThumbnail(video.thumbnail?.trim(), id) ?? ("https://i.ytimg.com/vi/" + id + "/mqdefault.jpg"),
   };
   persist([normalized, ...current]);
   return true;
@@ -104,6 +104,7 @@ export function toggleLocalSavedYoutube(video: YoutubeResult): boolean {
 export function addLocalSavedYoutubeLink(
   urlOrId: string,
   customTitle?: string,
+  customChannel?: string,
 ): YoutubeResult | null {
   const id = parseYoutubeVideo(urlOrId);
   if (!id) return null;
@@ -117,34 +118,20 @@ export function addLocalSavedYoutubeLink(
   const item: YoutubeResult = {
     id,
     title: customTitle?.trim() || "Saved YouTube video",
-    channel: "YouTube",
-    thumbnail: "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg",
+    channel: customChannel?.trim() || "YouTube",
+    thumbnail: "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg",
   };
   persist([item, ...current]);
   return item;
 }
 
-function pdfText(value: string): string {
+function escapeHtml(value: string): string {
   return value
-    .replace(/[^\x20-\x7E]/g, "?")
-    .replace(/\\/g, "\\\\")
-    .replace(/\(/g, "\\(")
-    .replace(/\)/g, "\\)");
-}
-
-function wrapLine(text: string, maxChars = 90): string[] {
-  const safe = text.replace(/\r?\n/g, " ").trimEnd();
-  if (safe.length <= maxChars) return [safe];
-  const lines: string[] = [];
-  let rest = safe;
-  while (rest.length > maxChars) {
-    let breakAt = rest.lastIndexOf(" ", maxChars);
-    if (breakAt <= 0) breakAt = maxChars;
-    lines.push(rest.slice(0, breakAt).trimEnd());
-    rest = rest.slice(breakAt).trimStart();
-  }
-  if (rest.length > 0) lines.push(rest);
-  return lines;
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 export function exportSavedYoutubePdf(
@@ -153,101 +140,198 @@ export function exportSavedYoutubePdf(
 ): void {
   if (typeof window === "undefined" || typeof document === "undefined") return;
 
-  const lines: Array<{ text: string; size: number; gap: number }> = [
-    { text: "Pod - Saved YouTube Videos", size: 16, gap: 24 },
-  ];
+  const docTitle = escapeHtml(
+    filename.replace(/\.pdf$/i, "").trim() || "Pod - Saved YouTube Videos",
+  );
 
-  items.forEach((item, index) => {
-    const heading = `${index + 1}. ${item.title} - ${item.channel}`;
-    const wrappedHeading = wrapLine(heading, 82);
-    wrappedHeading.forEach((line, lineIdx) => {
-      lines.push({
-        text: line,
-        size: 11,
-        gap: lineIdx === wrappedHeading.length - 1 ? 14 : 13,
-      });
-    });
-    const url = `   ${youtubeWatchUrl(item.id)}`;
-    lines.push({ text: url, size: 9, gap: 18 });
-  });
+  const cardsHtml = items
+    .map((item) => {
+      const watchUrl = youtubeWatchUrl(item.id);
+      const thumbUrl =
+        youtubeThumbnail(item.thumbnail, item.id) ??
+        "https://i.ytimg.com/vi/" + item.id + "/mqdefault.jpg";
+      const title = escapeHtml(item.title || "Saved YouTube video");
+      const channel = escapeHtml(item.channel || "YouTube");
+      const safeWatchUrl = escapeHtml(watchUrl);
+      const safeThumbUrl = escapeHtml(thumbUrl);
 
-  const pageWidth = 612;
-  const pageHeight = 792;
-  const marginX = 48;
-  const startY = 744;
-  const bottomY = 52;
+      return `<article class="card">
+        <a class="thumb-link" href="${safeWatchUrl}" target="_blank" rel="noopener noreferrer">
+          <img src="${safeThumbUrl}" alt="${title}" referrerpolicy="no-referrer" />
+        </a>
+        <div class="meta">
+          <div class="title">${title}</div>
+          <div class="channel">${channel}</div>
+          <a class="url" href="${safeWatchUrl}" target="_blank" rel="noopener noreferrer">${safeWatchUrl}</a>
+        </div>
+      </article>`;
+    })
+    .join("\n");
 
-  const pages: string[][] = [];
-  let currentLines: string[] = [];
-  let y = startY;
-
-  for (const entry of lines) {
-    if (y < bottomY && currentLines.length > 0) {
-      pages.push(currentLines);
-      currentLines = [];
-      y = startY;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${docTitle}</title>
+  <style>
+    @page { size: A4; margin: 12mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Tamil", sans-serif;
+      color: #18181b;
+      background: #fff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
-    currentLines.push(
-      `BT /F1 ${entry.size} Tf 1 0 0 1 ${marginX} ${y} Tm (${pdfText(entry.text)}) Tj ET`,
-    );
-    y -= entry.gap;
+    header {
+      margin-bottom: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e4e4e7;
+    }
+    header h1 {
+      margin: 0 0 4px 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    header p {
+      margin: 0;
+      font-size: 12px;
+      color: #52525b;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .card {
+      border: 1px solid #d4d4d8;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #fff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .thumb-link {
+      display: block;
+      background: #000;
+    }
+    .card img {
+      aspect-ratio: 16/9;
+      object-fit: cover;
+      width: 100%;
+      display: block;
+    }
+    .meta {
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: #18181b;
+      word-break: break-word;
+    }
+    .channel {
+      font-size: 11px;
+      color: #52525b;
+      word-break: break-word;
+    }
+    .url {
+      font-size: 10px;
+      color: #2563eb;
+      text-decoration: underline;
+      word-break: break-all;
+      margin-top: 2px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Pod — Saved YouTube Videos</h1>
+    <p>${items.length} ${items.length === 1 ? "video" : "videos"}</p>
+  </header>
+  <main class="grid">
+    ${cardsHtml}
+  </main>
+</body>
+</html>`;
+
+  const iframe = document.createElement("iframe");
+  iframe.setAttribute("aria-hidden", "true");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    window.setTimeout(() => {
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    }, 500);
+  };
+
+  const triggerPrint = (targetWindow: Window, targetDoc: Document) => {
+    let printed = false;
+    const doPrint = () => {
+      if (printed) return;
+      printed = true;
+      targetWindow.focus();
+      targetWindow.print();
+      cleanup();
+    };
+
+    const imgs = Array.from(targetDoc.querySelectorAll("img"));
+    if (imgs.length === 0) {
+      window.setTimeout(doPrint, 100);
+      return;
+    }
+
+    let remaining = imgs.length;
+    const done = () => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        doPrint();
+      }
+    };
+
+    imgs.forEach((img) => {
+      if (img.complete) {
+        done();
+      } else {
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", done, { once: true });
+      }
+    });
+
+    window.setTimeout(doPrint, 3000);
+  };
+
+  const frameWindow = iframe.contentWindow;
+  const frameDoc = frameWindow?.document;
+  if (frameWindow && frameDoc) {
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+    triggerPrint(frameWindow, frameDoc);
+    return;
   }
-  if (currentLines.length > 0 || pages.length === 0) {
-    pages.push(currentLines);
-  }
 
-  const objects: string[] = [];
-  objects.push("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
-
-  const pageObjectIds: number[] = [];
-  const fontObjectId = 3 + pages.length * 2;
-  pages.forEach((_, idx) => {
-    pageObjectIds.push(3 + idx * 2);
-  });
-
-  objects.push(
-    `2 0 obj\n<< /Type /Pages /Kids [${pageObjectIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>\nendobj\n`,
-  );
-
-  pages.forEach((contentLines, idx) => {
-    const pageId = 3 + idx * 2;
-    const contentId = pageId + 1;
-    const stream = contentLines.join("\n");
-    objects.push(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 ${fontObjectId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`,
-    );
-    objects.push(
-      `${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`,
-    );
-  });
-
-  objects.push(
-    `${fontObjectId} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n`,
-  );
-
-  let pdf = "%PDF-1.4\n";
-  const offsets: number[] = [0];
-  for (const obj of objects) {
-    offsets.push(pdf.length);
-    pdf += obj;
-  }
-
-  const xrefOffset = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n`;
-  pdf += "0000000000 65535 f \n";
-  for (let i = 1; i <= objects.length; i++) {
-    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  }
-
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
-
-  const blob = new Blob([pdf], { type: "application/pdf" });
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  cleanup();
+  const popup = window.open("", "_blank", "noopener,noreferrer");
+  if (!popup) return;
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+  triggerPrint(popup, popup.document);
 }
