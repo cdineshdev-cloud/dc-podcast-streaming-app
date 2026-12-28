@@ -681,3 +681,48 @@
   :root[data-theme] .app-shell .pod-audio-mini-stage {height:52px;aspect-ratio:auto;}
   .app-shell.has-audio-dock .content-wrap {padding-bottom:232px;}
 }
+.availability-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  border: 1px solid var(--pod-glass-line, rgba(128, 128, 128, 0.25));
+  background: var(--pod-card, rgba(128, 128, 128, 0.1));
+  color: var(--muted, inherit);
+}
+.availability-badge.is-online-only {
+  border-color: rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.12);
+  color: #0284c7;
+}
+.availability-badge.is-online-offline {
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(34, 197, 94, 0.12);
+  color: #15803d;
+}
+.availability-badge.is-offline-only {
+  border-color: rgba(245, 158, 11, 0.4);
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+:root[data-theme="dark"] .availability-badge.is-online-only { color: #38bdf8; }
+:root[data-theme="dark"] .availability-badge.is-online-offline { color: #4ade80; }
+:root[data-theme="dark"] .availability-badge.is-offline-only { color: #fbbf24; }
+.playlist-availability-subtext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  color: var(--muted, inherit);
+  font-size: 14px;
+}
+.playlist-availability-subtext .availability-badge {
+  margin-top: 0;
+}
