@@ -1106,3 +1106,16 @@ input[type="range"].apple-slider.is-loading {
     animation: none;
   }
 }
+.pod-audio-mini-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pod-audio-mini-heading .now-playing-summary {
+  flex: 1;
+  min-width: 0;
+}
+.pod-audio-mini-circle {
+  width: 28px;
+  height: 28px;
+}
