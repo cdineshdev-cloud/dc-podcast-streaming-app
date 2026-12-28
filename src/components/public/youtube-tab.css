@@ -280,14 +280,14 @@
    Keep the official player's required 200 x 200 visible minimum, never overlay
    or obscure its own controls. The fallback header is retained while loading. */
 .youtube-panel .youtube-now-playing[data-minimized="true"]{width:min(224px,calc(100% - 20px));border-radius:12px;}
-.youtube-now-playing[data-minimized="true"][data-frame="true"][open]{grid-template-rows:minmax(0,1fr);}
+.youtube-panel .youtube-now-playing[data-minimized="true"]{border-radius:16px;min-width:204px;max-width:calc(100vw - 24px);touch-action:none;will-change:transform;background:color-mix(in srgb,var(--surface, #161618) 92%,transparent);backdrop-filter:blur(22px) saturate(160%);border:1px solid color-mix(in srgb,var(--line, rgba(255,255,255,.16)) 75%,transparent);box-shadow:0 16px 40px rgba(0,0,0,.38)} .youtube-now-playing[data-minimized="true"][data-frame="true"][open]{grid-template-rows:auto minmax(0,1fr);} .youtube-now-playing[data-minimized="true"] .youtube-dock-transport{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px 8px 6px} .youtube-now-playing[data-minimized="true"] .pod-mac-pip-progress{display:flex;align-items:center;gap:6px;padding:0 2px} .youtube-now-playing[data-minimized="true"] .pod-mac-pip-progress span{font-size:10px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;min-width:30px;text-align:center} .youtube-now-playing[data-minimized="true"] .pod-mac-pip-progress input{flex:1 1 auto;min-width:0} .youtube-now-playing[data-minimized="true"] .pod-mac-pip-icons{display:flex;align-items:center;justify-content:space-evenly;gap:4px;width:100%} .youtube-panel .youtube-now-playing[data-minimized="true"] .youtube-dock-transport .pod-mac-pip-icons button{width:auto;min-width:32px;height:32px;min-height:32px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;position:relative;border-radius:999px;background:transparent;border:0;color:var(--text)} .youtube-panel .youtube-now-playing[data-minimized="true"] .youtube-dock-transport .pod-mac-pip-icons button small{position:absolute;font-size:7px;font-weight:700;line-height:1;pointer-events:none}
 .youtube-now-playing[data-minimized="true"][data-frame="true"] .youtube-now-header{display:none}
 .youtube-now-playing[data-minimized="true"] .youtube-now-header strong{font-size:12px}
 .youtube-now-playing[data-minimized="true"] .youtube-official-frame,
 .youtube-now-playing[data-minimized="true"] .youtube-frame-box{min-height:200px}
 .youtube-now-playing[data-minimized="true"] .youtube-official-frame{height:200px}
 .youtube-now-playing[data-minimized="true"] .youtube-official-frame iframe{min-height:200px}
-.youtube-now-playing[data-minimized="true"] .youtube-dock-transport{padding:0 3px 3px;gap:2px;justify-content:space-between}
+.youtube-now-playing[data-minimized="true"] .youtube-dock-transport{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:6px 8px 6px}
 @media(max-width:720px){.youtube-panel .youtube-now-playing[data-minimized="true"]{width:min(224px,calc(100% - 20px));}}
 /* Landscape has little vertical scroll room. Keep video pinned beside its
    scrollable details and queue rather than covering their tap targets. */
@@ -309,7 +309,7 @@ html[data-pod-pip="true"] .youtube-now-header,
 html[data-pod-pip="true"] .youtube-now-copy,
 html[data-pod-pip="true"] .youtube-progress,
 html[data-pod-pip="true"] .youtube-player-controls,
-html[data-pod-pip="true"] .youtube-dock-transport { display: none !important; }
+html[data-pod-pip="true"] .pod-mac-pip-topbar, html[data-pod-pip="true"] .youtube-dock-transport { display: none !important; }
 html[data-pod-pip="true"] .youtube-now-playing,
 html[data-pod-pip="true"] .youtube-now-body,
 html[data-pod-pip="true"] .youtube-video-current,
@@ -326,7 +326,7 @@ html[data-pod-pip="true"] .youtube-official-frame {
   .youtube-now-playing[open] .youtube-now-copy,
   .youtube-now-playing[open] .youtube-progress,
   .youtube-now-playing[open] .youtube-player-controls,
-  .youtube-now-playing[open] .youtube-dock-transport,
+  .youtube-now-playing[open] .pod-mac-pip-topbar, .youtube-now-playing[open] .youtube-dock-transport,
   .youtube-now-playing[open] .youtube-frame-box > *:not(.youtube-official-frame):not(.youtube-player-placeholder) { display: none !important; }
   .youtube-now-playing[open],
   .youtube-now-playing[open] .youtube-now-body,
