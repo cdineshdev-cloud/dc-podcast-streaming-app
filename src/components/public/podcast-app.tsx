@@ -333,7 +333,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
       {embedded ? (savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
         <input aria-label="Pod backup link" readOnly value={savedLink} onFocus={event => event.currentTarget.select()} style={{ width: "100%", minHeight: 44 }} />
       </Section> : player.downloads.length ? <p role="status">Too many saved episodes for a single portable URL.</p> : null) : null}
-      {embedded && restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
+      {restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
         {restoreBusy ? <button className="playlist-back" onClick={cancelRestore}>Cancel restore</button> : <button className="playlist-back" disabled={!restoreEpisodes.length || loading} onClick={() => void restoreDownloads()}><Download /> Restore offline downloads</button>}
       </Section> : null}
       {restoreNotice ? <p role="status">{restoreNotice}</p> : null}
