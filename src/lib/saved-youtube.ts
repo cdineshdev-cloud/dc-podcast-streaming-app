@@ -15,11 +15,11 @@ const SAVED_COLLECTION = "podSavedYoutube";
 const MAX_SAVED_ITEMS = 200;
 
 function settings() {
-  return getFirebaseAdmin().db.collection(SETTINGS_COLLECTION).doc(SETTINGS_DOC);
+  return getFirebaseAdmin().firestore.collection(SETTINGS_COLLECTION).doc(SETTINGS_DOC);
 }
 
 function collection() {
-  return getFirebaseAdmin().db.collection(SAVED_COLLECTION);
+  return getFirebaseAdmin().firestore.collection(SAVED_COLLECTION);
 }
 
 function defaultThumbnail(id: string): string {
@@ -28,7 +28,7 @@ function defaultThumbnail(id: string): string {
 
 function normalizeThumbnail(id: string, value?: unknown): string {
   if (typeof value === "string") {
-    const validated = youtubeThumbnail(value);
+    const validated = youtubeThumbnail(value, id);
     if (validated) return validated;
   }
   return defaultThumbnail(id);
