@@ -23,12 +23,54 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable, shared
   const state = player.states[episode.id];
   const downloaded = player.downloads.some((item) => item.episodeId === episode.id && item.audioUrl === episode.audioUrl);
   const progress = player.downloadProgress[episode.id];
+  const downloading = !video && typeof progress === "number" && progress > 0 && !downloaded;
+  const needsDownload = !video && offlineOnly && !downloaded;
   const percent = episode.duration ? Math.min(100, ((state?.progress ?? 0) / episode.duration) * 100) : 0;
 
   return (
     <article ref={row} data-shared-episode={shared ? episode.id : undefined} className={`episode-row ${isCurrent ? "is-current" : ""}`}>
-      <button className="episode-play" onClick={() => video ? onYoutube?.(episode) : void player.playEpisode(episode, queue)} disabled={video && !youtubeAvailable} aria-label={`${isCurrent && (player.playing || player.loading) ? "Pause" : "Play"} ${episode.title}`}>
-        {isCurrent && (player.playing || player.loading) ? <Pause /> : <Play />}
+      <button
+        className={`episode-play${downloading ? " is-downloading" : ""}${needsDownload ? " is-download-first" : ""}`}
+        onClick={() =>
+          video
+            ? onYoutube?.(episode)
+            : downloading && needsDownload
+              ? player.cancelDownload(episode.id)
+              : needsDownload
+                ? void player.download(episode)
+                : void player.playEpisode(episode, queue)
+        }
+        disabled={video && !youtubeAvailable}
+        aria-label={
+          downloading && needsDownload
+            ? `Downloading ${episode.title}: ${Math.round(progress)}%`
+            : needsDownload
+              ? `Download to listen: ${episode.title}`
+              : `${isCurrent && (player.playing || player.loading) ? "Pause" : "Play"} ${episode.title}`
+        }
+      >
+        {downloading ? (
+          <span className="episode-download-ring" aria-hidden="true">
+            <svg viewBox="0 0 44 44" className="episode-ring-svg">
+              <circle className="episode-ring-track" cx="22" cy="22" r="19" />
+              <circle
+                className="episode-ring-fill"
+                cx="22"
+                cy="22"
+                r="19"
+                strokeDasharray={119.38}
+                strokeDashoffset={119.38 * (1 - Math.min(100, Math.max(0, progress)) / 100)}
+              />
+            </svg>
+            <span className="episode-ring-percent">{Math.round(progress)}%</span>
+          </span>
+        ) : needsDownload ? (
+          <Download />
+        ) : isCurrent && (player.playing || player.loading) ? (
+          <Pause />
+        ) : (
+          <Play />
+        )}
       </button>
       <div className="episode-copy">
         <div className="episode-title-line">
@@ -55,6 +97,3 @@ export function EpisodeRow({ episode, queue, onYoutube, youtubeAvailable, shared
     </article>
   );
 }
-
-
-

@@ -726,3 +726,46 @@
 .playlist-availability-subtext .availability-badge {
   margin-top: 0;
 }
+
+.episode-play.is-downloading {
+  position: relative;
+  padding: 0;
+  overflow: visible;
+}
+.episode-download-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+.episode-ring-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.episode-ring-track {
+  fill: none;
+  stroke: currentColor;
+  opacity: 0.2;
+  stroke-width: 3;
+}
+.episode-ring-fill {
+  fill: none;
+  stroke: var(--pod-accent-text, currentColor);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.18s ease;
+}
+.episode-ring-percent {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
