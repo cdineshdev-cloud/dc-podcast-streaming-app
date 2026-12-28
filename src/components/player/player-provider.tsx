@@ -17,7 +17,7 @@ import type { DownloadRecord, Episode, ListenerEpisodeState, Playlist, Reaction 
 import { claimPodAudio, isYoutubeOwner, subscribeMediaOwner } from "@/lib/media-focus";
 import { queueNavigation } from "./playback-controls";
 
-import { canDownloadEpisode, emptyPolicy, isOnlineOnly, readOnlineOnlyPolicy, rememberOnlineOnlyPolicy, updateOnlineOnlyPolicy } from "@/lib/playlist-availability";
+import { canDownloadEpisode, emptyPolicy, isOnlineOnly, isOfflineOnly, readOnlineOnlyPolicy, rememberOnlineOnlyPolicy, updateOnlineOnlyPolicy } from "@/lib/playlist-availability";
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const;
 
@@ -50,6 +50,7 @@ interface PlayerContextValue {
   react: (episodeId: string, reaction: Exclude<Reaction, null>) => Promise<void>;
   canDownload: (episode: Episode) => boolean;
   isOnlineOnly: (episode: Episode) => boolean;
+  isOfflineOnly?: (episode: Episode) => boolean;
   updateAvailability: (playlists: Playlist[], episodes: Episode[]) => void;
   download: (episode: Episode) => Promise<boolean>;
   cancelDownload: (episodeId: string) => void;
@@ -172,9 +173,25 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
       setPlaying(false); setLoading(false);
       setPlaybackError("This playlist is online only. Tap Play to stream.");
     }
+    if (selected.current && isOfflineOnly(next, selected.current) && audio && (!active?.object || pendingLoad.current !== null)) {
+      ++generation.current;
+      ++playCommand.current;
+      pendingLoad.current = null;
+      wantsPlay.current = false;
+      journal(audio);
+      source.current = null;
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+      if (active?.object) URL.revokeObjectURL(active.url);
+      clearWaiting();
+      setPlaying(false); setLoading(false);
+      setPlaybackError("This playlist is offline only. Download the episode first to listen.");
+    }
   }, [clearWaiting, journal]);
   const canDownload = useCallback((episode: Episode) => canDownloadEpisode(policy, episode), [policy]);
   const onlineOnly = useCallback((episode: Episode) => isOnlineOnly(policy, episode), [policy]);
+  const offlineOnly = useCallback((episode: Episode) => isOfflineOnly(policy, episode), [policy]);
 
   const loadEpisode = useCallback(async (episode: Episode) => {
     if (episode.youtubeVideoId || !episode.audioUrl) return;
@@ -210,6 +227,13 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
       ]);
       if (token !== generation.current || audioRef.current !== audio) {
         if (playable.revoke) URL.revokeObjectURL(playable.url);
+        return;
+      }
+      if (isOfflineOnly(policyRef.current, episode) && !playable.revoke) {
+        pendingLoad.current = null;
+        wantsPlay.current = false;
+        setPlaying(false); setLoading(false);
+        setPlaybackError("This playlist is offline only. Download the episode first to listen.");
         return;
       }
       const url = new URL(playable.url, window.location.href).href;
@@ -509,8 +533,8 @@ export function PlayerProvider({ children }: { children: React.ReactNode; embedd
     current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors,
     playEpisode, togglePlay, dismiss, setPlayback, seek, skip, next, previous, setSpeed: updateSpeed, setVolume: updateVolume,
     toggleRepeat: () => setRepeat((value) => !value), toggleExpanded: () => setExpanded((value) => !value),
-    react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, isOnlineOnly: onlineOnly, updateAvailability,
-  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, dismiss, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, onlineOnly, updateAvailability]);
+    react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, isOnlineOnly: onlineOnly, isOfflineOnly: offlineOnly, updateAvailability,
+  }), [current, queue, playing, loading, playbackError, sleepTimer, speed, volume, repeat, expanded, states, downloads, downloadProgress, downloadErrors, playEpisode, togglePlay, dismiss, setPlayback, seek, skip, next, previous, updateSpeed, updateVolume, react, download, cancelDownload, removeDownload, setSleepTimer, canDownload, onlineOnly, offlineOnly, updateAvailability]);
 
   const progress = useMemo(() => ({ currentTime, duration }), [currentTime, duration]);
   return (
