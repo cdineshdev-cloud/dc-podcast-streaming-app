@@ -353,3 +353,13 @@ html[data-pod-pip="true"] .youtube-official-frame {
   width: 100%;
   max-width: 360px;
 }
+
+.youtube-saved-panel .youtube-results img,
+.youtube-admin-saved-section .youtube-results img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  object-fit: cover;
+}
+
