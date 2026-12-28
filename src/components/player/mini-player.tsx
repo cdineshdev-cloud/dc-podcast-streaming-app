@@ -163,7 +163,7 @@ export function MiniPlayer() {
             min="0"
             {...scrub.inputProps}
             className={`apple-slider${player.loading && !player.playbackError ? " is-loading" : ""}`}
-            style={{ ["--apple-slider-pct" as string]: `${seekPercent}%` }}
+            style={{ ...scrub.inputProps.style, ["--apple-slider-pct" as string]: `${seekPercent}%` }}
             aria-label="Playback position"
           />
           <span aria-hidden="true">{displayRemainingTime(scrub.position, duration)}</span>
