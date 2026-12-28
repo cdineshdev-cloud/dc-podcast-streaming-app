@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type PointerEvent } from "react";
-import { ChevronUp, Headphones, Minimize2, Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent } from "react";
+import { ChevronUp, Headphones, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from "lucide-react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
@@ -21,9 +21,48 @@ export function MiniPlayer() {
   const lastAudibleVolume = useRef(0.5);
   const sectionRef = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const offsetRef = useRef({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
-  const [circleMode, setCircleMode] = useState(false);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; minX: number; maxX: number; minY: number; maxY: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; minX: number; maxX: number; minY: number; maxY: number } | null>(null);
+
+  const clampToViewport = useCallback((candidate: { x: number; y: number }) => {
+    const el = sectionRef.current;
+    if (!el) return candidate;
+    const box = el.getBoundingClientRect();
+    const margin = 12;
+    const baseLeft = box.left - offsetRef.current.x;
+    const baseTop = box.top - offsetRef.current.y;
+    const minX = margin - baseLeft;
+    const maxX = Math.max(minX, window.innerWidth - margin - (baseLeft + box.width));
+    const minY = margin - baseTop;
+    const maxY = Math.max(minY, window.innerHeight - margin - (baseTop + box.height));
+    return {
+      x: Math.round(Math.min(maxX, Math.max(minX, candidate.x))),
+      y: Math.round(Math.min(maxY, Math.max(minY, candidate.y))),
+    };
+  }, []);
+
+  useEffect(() => {
+    offsetRef.current = offset;
+  }, [offset]);
+
+  useEffect(() => {
+    const reclamp = () => {
+      setOffset((prev) => {
+        if (!prev.x && !prev.y) return prev;
+        const clamped = clampToViewport(prev);
+        return clamped.x === prev.x && clamped.y === prev.y ? prev : clamped;
+      });
+    };
+    window.addEventListener("resize", reclamp);
+    const el = sectionRef.current;
+    const observer = typeof ResizeObserver !== "undefined" && el ? new ResizeObserver(reclamp) : null;
+    if (el && observer) observer.observe(el);
+    return () => {
+      window.removeEventListener("resize", reclamp);
+      observer?.disconnect();
+    };
+  }, [clampToViewport, player.current?.id]);
 
   function changeVolume(value: number) {
     if (value > 0) lastAudibleVolume.current = value;
@@ -41,18 +80,21 @@ export function MiniPlayer() {
     const box = sectionRef.current?.getBoundingClientRect();
     if (!box) return;
     const margin = 12;
-    const baseLeft = box.left - offset.x;
-    const baseTop = box.top - offset.y;
+    const baseLeft = box.left - offsetRef.current.x;
+    const baseTop = box.top - offsetRef.current.y;
+    const minX = margin - baseLeft;
+    const maxX = Math.max(minX, window.innerWidth - margin - (baseLeft + box.width));
+    const minY = margin - baseTop;
+    const maxY = Math.max(minY, window.innerHeight - margin - (baseTop + box.height));
     dragRef.current = {
       startX: event.clientX,
       startY: event.clientY,
-      origX: offset.x,
-      origY: offset.y,
-      minX: margin - baseLeft,
-      maxX: window.innerWidth - margin - (baseLeft + box.width),
-      minY: margin - baseTop,
-      maxY: window.innerHeight - margin - (baseTop + box.height),
-      moved: false,
+      origX: offsetRef.current.x,
+      origY: offsetRef.current.y,
+      minX,
+      maxX,
+      minY,
+      maxY,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
@@ -60,65 +102,23 @@ export function MiniPlayer() {
   function onDragMove(event: PointerEvent<HTMLElement>) {
     const d = dragRef.current;
     if (!d) return;
-    const dx = event.clientX - d.startX;
-    const dy = event.clientY - d.startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
-    const nextX = Math.min(d.maxX, Math.max(d.minX, d.origX + dx));
-    const nextY = Math.min(d.maxY, Math.max(d.minY, d.origY + dy));
+    const nextX = Math.min(d.maxX, Math.max(d.minX, d.origX + (event.clientX - d.startX)));
+    const nextY = Math.min(d.maxY, Math.max(d.minY, d.origY + (event.clientY - d.startY)));
     setOffset({ x: Math.round(nextX), y: Math.round(nextY) });
   }
-  function onDragEnd(event: PointerEvent<HTMLElement>, expandOnTap = false) {
-    const d = dragRef.current;
-    if (!d) return;
-    const wasTap = !d.moved;
+  function onDragEnd(event: PointerEvent<HTMLElement>) {
+    if (!dragRef.current) return;
     dragRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     setDragging(false);
-    if (expandOnTap && wasTap) setCircleMode(false);
+    setOffset((prev) => clampToViewport(prev));
   }
 
   if (!player.current) return null;
   const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (scrub.position / duration) * 100)) : 0;
   const volumePercent = Math.min(100, Math.max(0, player.volume * 100));
-  const ringCircumference = 163.36;
-
-  if (circleMode) {
-    return (
-      <section
-        ref={sectionRef}
-        className={`mini-player pod-circle-island${playRequested ? " is-playing" : ""}${dragging ? " is-dragging" : ""}`}
-        style={offset.x || offset.y ? { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` } : undefined}
-        aria-label="Audio player"
-      >
-        <button
-          type="button"
-          className="pod-circle-island-btn"
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={(e) => onDragEnd(e, true)}
-          onPointerCancel={(e) => onDragEnd(e, false)}
-          onDoubleClick={() => setOffset({ x: 0, y: 0 })}
-          aria-label={`Expand audio player: ${player.current.title}`}
-          title="Tap to expand player · Drag to move"
-        >
-          <svg viewBox="0 0 60 60" className="pod-circle-island-svg" aria-hidden="true">
-            <circle className="pod-circle-island-track" cx="30" cy="30" r="26" />
-            <circle
-              className="pod-circle-island-fill"
-              cx="30"
-              cy="30"
-              r="26"
-              strokeDasharray={ringCircumference}
-              strokeDashoffset={ringCircumference * (1 - seekPercent / 100)}
-            />
-          </svg>
-          <span className="pod-circle-island-icon" aria-hidden="true"><Music size={22} /></span>
-        </button>
-      </section>
-    );
-  }
 
   return (
     <section
@@ -131,8 +131,8 @@ export function MiniPlayer() {
         className="pod-audio-mini-stage"
         onPointerDown={onDragStart}
         onPointerMove={onDragMove}
-        onPointerUp={(e) => onDragEnd(e, false)}
-        onPointerCancel={(e) => onDragEnd(e, false)}
+        onPointerUp={onDragEnd}
+        onPointerCancel={onDragEnd}
         onDoubleClick={() => setOffset({ x: 0, y: 0 })}
         title="Drag to move player (double-click to reset)"
         aria-hidden="true"
@@ -145,7 +145,6 @@ export function MiniPlayer() {
           <span id={summaryDescriptionId}><strong>{player.current.title}</strong>{player.playbackError ? <small role="status">Playback unavailable. Tap Play to retry.</small> : player.loading ? <small role="status">Buffering…</small> : player.current.description.trim() !== player.current.title.trim() ? <small>{player.current.description}</small> : null}</span>
           <ChevronUp aria-hidden="true" />
         </button>
-        <button className="pod-audio-mini-circle" onClick={() => setCircleMode(true)} aria-label="Minimize to Circle Island" title="Minimize to Circle Island"><Minimize2 size={15} aria-hidden="true" /></button>
         <button className="pod-audio-mini-close" onClick={player.dismiss} aria-label="Close audio player"><X aria-hidden="true" /></button>
       </div>
       <div className="player-center">
