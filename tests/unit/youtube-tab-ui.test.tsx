@@ -192,10 +192,10 @@ it("strict topics and Shorts use original search actions and explain empty langu
   expect(screen.queryByRole("button",{name:"Hindi podcasts"})).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:"Tamil podcasts"}));
   await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Tamil mindset tech career finance podcast"});
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({action:"search",query:"Tamil personal development podcast"});
   fireEvent.click(screen.getByRole("button",{name:/^Shorts$/}));
   await screen.findByText("No videos with English or Tamil audio metadata were found. Try another topic.");
-  expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({action:"shorts",query:"Tamil English tech career communication mindset habits shorts"});
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({action:"shorts",query:"Tamil Indian study habits podcast clips"});
 });
 it("normal typed search sends the official search action and empty results explain language metadata",async()=>{
   state.payload={visible:true,available:true};
