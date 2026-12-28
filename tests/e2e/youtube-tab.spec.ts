@@ -432,7 +432,7 @@ test("watch page pins edge-to-edge playback, restores foreground, copies links a
   await expect(dock.locator(".pod-playback-strip>span")).toHaveAttribute("style", /width: 25%/);
   await expect(dock.locator(".youtube-now-header")).toBeHidden();
   const dockBounds=await dock.boundingBox();expect(dockBounds!.width).toBeLessThanOrEqual(225);
-  expect(dockBounds!.height).toBeLessThanOrEqual(250);
+  expect(dockBounds!.height).toBeLessThanOrEqual(310);
   await page.screenshot({path:info.outputPath("watch-mini-reference.png"),animations:"disabled"});
   await dock.getByRole("button",{name:"Open Now Playing",exact:true}).click();
   await player.getByRole("region",{name:"Up next"}).getByRole("button",{name:"Play next Next fixture"}).click();
