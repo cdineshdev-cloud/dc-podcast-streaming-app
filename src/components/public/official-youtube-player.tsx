@@ -1,9 +1,9 @@
 "use client";
-import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Minimize, ChevronUp, X } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Maximize, Maximize2, Minimize, Volume2, VolumeX, X } from "lucide-react";
 import { registerYoutubeStop } from "@/lib/media-focus";
 import { formatTime, formatDate } from "@/lib/format";
 import { rememberYoutubePosition, youtubeWatchUrl } from "@/lib/youtube-link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { makeStudyDesktopPodState, type StudyDesktopPlayerCommand, type StudyDesktopVideoState } from "@/lib/study-desktop-embed";
 import { setVideoRemote } from "@/lib/youtube-remote";
 import { CopyLink, PlaybackStrip } from "@/components/player/watch-ui";
@@ -11,7 +11,8 @@ import { CopyLink, PlaybackStrip } from "@/components/player/watch-ui";
 type ApiPlayer = {
   playVideo():void; pauseVideo():void; seekTo(seconds:number, allowSeekAhead:boolean):void;
   getPlayerState():number; getCurrentTime():number; getDuration():number;
-  getPlaybackRate():number; getAvailablePlaybackRates():number[]; setPlaybackRate(rate:number):void; destroy():void;
+  getPlaybackRate():number; getAvailablePlaybackRates():number[]; setPlaybackRate(rate:number):void;
+  mute():void; unMute():void; isMuted():boolean; destroy():void;
 };
 type Api = {Player: new (frame:HTMLIFrameElement, options:{events:{onReady:(event:{target:ApiPlayer})=>void;onStateChange:()=>void;onPlaybackRateChange:()=>void;onError:()=>void;onAutoplayBlocked:()=>void}})=>ApiPlayer};
 type ApiWindow = Window & {YT?:Api};
@@ -30,13 +31,14 @@ function loadApi():Promise<Api>{
  return apiPromise;
 }
 const empty=(title:string):StudyDesktopVideoState=>({...makeStudyDesktopPodState({playing:false,current:{id:"video",title},queue:[],currentTime:0,duration:0}),type:"study-desktop-pod-video-state",rate:1,rates:[],playbackEpoch:0});
-type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;onAdjacent:(step:number)=>void;onPlaybackIntent?:(playing:boolean)=>void;onExpand:()=>void;onClose:()=>void};
+type Props={id:string;title:string;short?:boolean;channel?:string;publishedAt?:string;resumeSeconds:number;playWhenVisible?:boolean;remote:boolean;canPrevious:boolean;canNext:boolean;dockWidth?:number;onAdjacent:(step:number)=>void;onPlaybackIntent?:(playing:boolean)=>void;onExpand:()=>void;onClose:()=>void};
 export function OfficialYoutubePlayer(props:Props){
  const container=useRef<HTMLDivElement>(null), api=useRef<ApiPlayer|null>(null), commandRef=useRef<(c:StudyDesktopPlayerCommand)=>void>(()=>{});
  const latest=useRef(props);useEffect(()=>{latest.current=props;},[props]);
- const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);const [retryState,setRetryState]=useState({id:props.id,count:0});const retryCount=retryState.id===props.id?retryState.count:0;
+ const [state,setState]=useState(()=>empty(props.title));const [ready,setReady]=useState(false);const [muted,setMuted]=useState(false);const [notice,setNotice]=useState("");const [fullscreen,setFullscreen]=useState(false);const [retryState,setRetryState]=useState({id:props.id,count:0});const retryCount=retryState.id===props.id?retryState.count:0;
  useEffect(()=>{const update=()=>setFullscreen(!!container.current?.contains(document.fullscreenElement));document.addEventListener("fullscreenchange",update);update();return()=>document.removeEventListener("fullscreenchange",update);},[]);
  async function toggleFullscreen(){const frame=container.current?.querySelector("iframe");if(!frame)return;try{if(document.fullscreenElement===frame){await document.exitFullscreen();return;}if(typeof frame.requestFullscreen==="function"&&document.fullscreenEnabled){await frame.requestFullscreen();return;}setNotice("Use the full screen control in the official YouTube player.");}catch{setNotice("Full screen is unavailable in this browser. Use the official player control.");}}
+ function toggleMute(){if(!api.current)return;try{if(api.current.isMuted?.()){api.current.unMute();setMuted(false);}else{api.current.mute();setMuted(true);}}catch{}}
  useEffect(()=>{
   const host=container.current;if(!host)return;
   let disposed=false, retryTimer:number|undefined, player:ApiPlayer|null=null, connected=false, failed=false, frameVisible=false, timer:number|undefined;
@@ -66,6 +68,7 @@ export function OfficialYoutubePlayer(props:Props){
     const p=latest.current, raw=player.getPlayerState(), duration=player.getDuration(), rate=player.getPlaybackRate();
     const rates=[...new Set(player.getAvailablePlaybackRates().filter(n=>Number.isFinite(n)&&n>=.25&&n<=4))].sort((a,b)=>a-b).slice(0,16);
     const next:StudyDesktopVideoState={...makeStudyDesktopPodState({current:{id:p.id,title:p.title},queue:[],playing:raw===1,loading:raw===3,failed,currentTime:player.getCurrentTime(),duration}),type:"study-desktop-pod-video-state",playbackEpoch,canPrevious:p.canPrevious,canNext:p.canNext,rate:Number.isFinite(rate)&&rate>=.25&&rate<=4?rate:1,rates};
+    setMuted(Boolean(player.isMuted?.()));
     savePosition();setState(next);
     // Native pause events after the page becomes hidden must not erase the
     // user's last visible playback intent. Nothing plays while hidden.
@@ -133,6 +136,11 @@ export function OfficialYoutubePlayer(props:Props){
  function send(action:"play"|"pause"|"previous"|"next"){commandRef.current({type:"study-desktop-pod-command",v:1,action});}
  const format=formatTime;
  const seekBy=(delta:number)=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Math.max(0,state.elapsedSeconds+delta)});
+ const width = props.dockWidth ?? 224;
+ const dockTier = width >= 292 ? 3 : width >= 236 ? 2 : 1;
+ const dockIconSize = dockTier === 3 ? 16 : dockTier === 2 ? 17 : 19;
+ const dockDuration = state.durationSeconds ?? 0;
+ const dockPct = dockDuration > 0 ? Math.min(100, Math.max(0, (state.elapsedSeconds / dockDuration) * 100)) : 0;
  return <><div className="youtube-official-frame" ref={container}/>{!props.short&&<>
  <div className="youtube-now-copy"><h2>{props.title}</h2><span>{props.channel?props.channel+" · ":""}{props.publishedAt&&Number.isFinite(Date.parse(props.publishedAt))?formatDate(props.publishedAt)+" · ":""}YouTube</span></div>
  {ready&&state.canSeek&&state.durationSeconds!==null&&<div className="youtube-progress"><input type="range" aria-label="Seek YouTube playback" min={0} max={state.durationSeconds} value={state.elapsedSeconds} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/><div><span>{format(state.elapsedSeconds)}</span><span>−{format(Math.max(0,state.durationSeconds-state.elapsedSeconds))}</span></div></div>}
@@ -149,12 +157,16 @@ export function OfficialYoutubePlayer(props:Props){
  {youtubeWatchUrl(props.id) && <CopyLink url={youtubeWatchUrl(props.id)!}/>}
  <button type="button" aria-pressed={fullscreen} aria-label={fullscreen?"Exit full screen":"Full screen"} onClick={()=>void toggleFullscreen()}>{fullscreen?<Minimize size={19}/>:<Maximize size={19}/>}<span>{fullscreen?"Exit full screen":"Full screen"}</span></button>
  </div></div>
- <div className="youtube-dock-transport" role="group" aria-label="Mini video controls">
- <button aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={21}/>:<Play size={21}/>}</button>
- <button aria-label="Open Now Playing" title="Expand video" onClick={props.onExpand}><ChevronUp size={21}/></button>
- <button aria-label="Close player" title="Close video" onClick={props.onClose}><X size={21}/></button>
+ <div className="youtube-dock-transport" role="group" aria-label="Mini video controls" data-pip-tier={dockTier}>
+ {ready&&state.canSeek&&state.durationSeconds!==null&&<div className="player-progress pod-mac-pip-progress"><span>{format(state.elapsedSeconds)}</span><input type="range" className="apple-slider pod-2027-slider" aria-label="Seek YouTube mini player" min={0} max={state.durationSeconds} value={state.elapsedSeconds} style={{ "--apple-slider-pct": `${dockPct}%` } as CSSProperties} onChange={e=>commandRef.current({type:"study-desktop-pod-command",v:1,action:"seek",seconds:Number(e.target.value)})}/><span>−{format(Math.max(0,state.durationSeconds-state.elapsedSeconds))}</span></div>}
+ <div className="pod-mac-pip-icons">
+ {dockTier>=3&&<button type="button" aria-label="Rewind 10 seconds" title="Rewind 10s" disabled={!ready||!state.canSeek} onClick={()=>seekBy(-10)}><RotateCcw size={dockIconSize} strokeWidth={1.65}/><small>10</small></button>}
+ <button type="button" className="primary-control" aria-label={state.playing?"Pause":"Play"} title={state.playing?"Pause":"Play"} disabled={!ready} onClick={()=>send(state.playing?"pause":"play")}>{state.playing?<Pause size={dockIconSize} strokeWidth={1.65}/>:<Play size={dockIconSize} strokeWidth={1.65}/>}</button>
+ {dockTier>=3&&<button type="button" aria-label="Forward 10 seconds" title="Forward 10s" disabled={!ready||!state.canSeek} onClick={()=>seekBy(10)}><RotateCw size={dockIconSize} strokeWidth={1.65}/><small>10</small></button>}
+ <button type="button" className="pod-mac-pip-expand" aria-label="Open Now Playing" title="Expand video" onClick={props.onExpand}><Maximize2 size={dockIconSize} strokeWidth={1.65}/></button>
+ {dockTier>=2&&<button type="button" aria-label={muted?"Unmute":"Mute"} title={muted?"Unmute":"Mute"} disabled={!ready} onClick={toggleMute}>{muted?<VolumeX size={dockIconSize} strokeWidth={1.65}/>:<Volume2 size={dockIconSize} strokeWidth={1.65}/>}</button>}
+ <button type="button" aria-label="Close player" title="Close video" onClick={props.onClose}><X size={dockIconSize} strokeWidth={1.65}/></button>
+ </div>
  <PlaybackStrip elapsed={state.elapsedSeconds} duration={state.durationSeconds ?? 0}/>
  </div></>}{notice&&<p role="status">{notice}</p>}</>;
 }
-
-
