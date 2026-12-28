@@ -788,7 +788,7 @@
   border: 1.5px solid #18181b;
   box-shadow: var(--pod-glass-shadow);
 }
-:root[data-theme="sketch"] .app-shell :is(.sidebar nav button, .playlist-back, .theme-trigger) {
+:root[data-theme="sketch"] .app-shell :is(.sidebar nav button, .playlist-back) {
   border: 1.5px solid #18181b;
   box-shadow: none;
 }
@@ -1556,6 +1556,6 @@
   white-space: nowrap;
   border: 0;
 }
-:root[data-theme] .app-shell .pod-mac-pip .pod-playback-strip {
+.app-shell .pod-theme-picker .pod-theme-options > button { width: 100%; height: auto; min-height: 46px; padding: 8px 12px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; border: 0; border-radius: 12px; background: transparent; box-shadow: none; } .app-shell .pod-theme-picker .pod-theme-options > button:hover, .app-shell .pod-theme-picker .pod-theme-options > button[aria-pressed="true"] { background: var(--surface-2); border: 0; box-shadow: none; } .app-shell .pod-theme-picker > header > button { border: 0; box-shadow: none; background: transparent; } .app-shell .pod-theme-swatch { border: 0; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.22); } :root[data-theme="sketch"] .app-shell .theme-trigger, :root[data-theme="sketch"] .app-shell .theme-trigger > button { border: 0; box-shadow: none; } :root[data-theme] .app-shell .pod-mac-pip .pod-playback-strip {
   display: none;
 }
