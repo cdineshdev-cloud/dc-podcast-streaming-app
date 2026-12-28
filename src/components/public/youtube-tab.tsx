@@ -45,11 +45,23 @@ function readResults(data: unknown, limit=48): YoutubeResult[] {
 }
 // Tab-memory only: do not lead two successive feed openings with the same
 // card if another verified candidate exists. No history or persistent storage.
+const seenFeaturedKey = "pod:youtube-seen-featured:v1";
 let lastFeaturedFirst: string | undefined;
 function nextFeaturedOrder(items: YoutubeResult[]): YoutubeResult[] {
-  const next = [...items];
-  if (next.length > 1 && next[0].id === lastFeaturedFirst) [next[0],next[1]]=[next[1],next[0]];
-  lastFeaturedFirst=next[0]?.id;
+  let seen: string[] = [];
+  try {
+    const stored: unknown = JSON.parse(sessionStorage.getItem(seenFeaturedKey) ?? "[]");
+    if (Array.isArray(stored)) seen = stored.filter((id): id is string => typeof id === "string" && youtubeVideoId.test(id));
+  } catch { /* session storage may be disabled */ }
+  const seenSet = new Set(seen);
+  const next = [...items.filter(item => !seenSet.has(item.id)), ...items.filter(item => seenSet.has(item.id))];
+  if (next.length > 1 && next[0].id === lastFeaturedFirst) [next[0], next[1]] = [next[1], next[0]];
+  lastFeaturedFirst = next[0]?.id;
+  try {
+    const topIds = next.slice(0, 6).map(item => item.id);
+    const nextSeen = [...seen.filter(id => !topIds.includes(id)), ...topIds].slice(-24);
+    sessionStorage.setItem(seenFeaturedKey, JSON.stringify(nextSeen));
+  } catch { /* session storage may be disabled */ }
   return next;
 }
 export type YoutubeSelection = { id: string; title: string };
@@ -361,8 +373,8 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
       {busy && <p role="status">Checking YouTube…</p>}{message && <p role="status">{message}</p>}
       <div className="youtube-mode-switch" role="group" aria-label="Video categories">
         <button type="button" aria-pressed={!shortMode&&!searched} onClick={()=>{setSearched(false);setVisibleLimit(12);setShortMode(false);setQuery("");setSuggesting(false);setMessage("");if(status.available&&!feedBusy)void loadFeed();}}>For you</button>
-        <button type="button" aria-pressed={shortMode} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("shorts","Tamil Indian study habits podcast clips");}}><PlaySquare size={17}/> Shorts</button>
-        <button type="button" aria-pressed={!shortMode&&searched} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("search","Indian podcasts learning life habits");}}>Podcasts</button>
+        <button type="button" aria-pressed={shortMode} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("shorts","Tamil English tech career communication mindset habits shorts");}}><PlaySquare size={17}/> Shorts</button>
+        <button type="button" aria-pressed={!shortMode&&searched} disabled={!status.available||busy} onClick={()=>{setQuery("");void request("search","Tamil English mindset tech career personal finance communication podcast");}}>Podcasts</button>
       </div>
       <div className="youtube-topics" aria-label="Explore topics">{PODCAST_TOPICS.map(topic => <button key={topic.label} type="button" disabled={!status.available || busy} onClick={() => submitSearch(topic.query,false)}>{topic.label}</button>)}</div>
       <section aria-label={searched ? "YouTube search results" : "Podcast recommendations"} className={"youtube-results"+(shortMode?" youtube-shorts-results":"")}>

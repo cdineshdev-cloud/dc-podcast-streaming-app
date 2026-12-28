@@ -40,16 +40,19 @@ export const hasHindiSearchIntent = (query: string): boolean =>
  !/\b(?:no|not|without|exclude|avoid|except)\s+hindi\b/i.test(query) && (/\bhindi\b/i.test(query) || [...query].some(char => /\p{Script=Devanagari}/u.test(char) && /\p{Letter}/u.test(char)));
 export const PODCAST_DISCOVERY_QUERY = "featured";
 export const PODCAST_TOPICS = [
-  { label: "Interviews", query: "Indian podcast interviews" },
-  { label: "Mindset", query: "Indian podcast growth mindset" },
-  { label: "Habits", query: "Indian podcast daily habits" },
-  { label: "Study skills", query: "Indian Tamil English podcast study skills learning focus" },
-  { label: "Lifestyle", query: "Indian podcast healthy lifestyle daily habits" },
-  { label: "Personal finance", query: "Indian personal finance podcast money habits" },
-  { label: "Career", query: "Indian career growth podcast skills" },
-  { label: "Tamil podcasts", query: "Tamil personal development podcast" },
-  { label: "English podcasts", query: "English personal development podcasts India" },
-  { label: "Technology", query: "Indian technology podcast learning" },
+  { label: "Tech", query: "Tamil English tech podcast latest" },
+  { label: "Cybersecurity jobs", query: "cybersecurity jobs career roadmap Tamil English" },
+  { label: "IT jobs", query: "IT jobs software career interview Tamil English" },
+  { label: "Interviews", query: "Tamil English podcast interviews latest" },
+  { label: "Mindset", query: "mindset podcast growth Tamil English" },
+  { label: "Habits", query: "daily habits productivity podcast Tamil English" },
+  { label: "Study skills", query: "study skills learning focus Tamil English podcast" },
+  { label: "Lifestyle", query: "healthy lifestyle habits podcast Tamil English" },
+  { label: "Personal finance", query: "personal finance money podcast Tamil English" },
+  { label: "Career", query: "career growth tech skills podcast Tamil English" },
+  { label: "Communication", query: "communication skills speaking improve Tamil English" },
+  { label: "Tamil podcasts", query: "Tamil mindset tech career finance podcast" },
+  { label: "English podcasts", query: "English mindset tech career communication podcast" },
 ];
 const positionKey = "pod:youtube-session-positions:v1";
 const memory = new Map<string, number>();
