@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowUp, Edit3, FileAudio, FolderTree, Headphones, Loader2, LogOut, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { YoutubeVisibilitySetting } from "./youtube-visibility-setting";
+import { SavedYoutubeSetting } from "./saved-youtube-setting";
 import { ThemePicker } from "@/components/public/theme-picker";
 import { relayMaxAudioBytes } from "@/lib/b2-audio-chunks";
 import { audioType } from "@/lib/b2-audio-format";
@@ -334,6 +335,7 @@ export function AdminDashboard({ email }: { email: string }) {
       <aside className="admin-sidebar" aria-label="Administration navigation"><Link className="brand" href="/"><span><Headphones /></span><strong>Pod <small>Admin</small></strong></Link><nav aria-label="Content sections"><a href="#editor"><Plus /> Add content</a><a href="#library"><FolderTree /> Content library</a></nav><div><small>{email}</small><button onClick={() => void logout()}><LogOut /> Sign out</button></div></aside>
       <main className="admin-main"><header><div><span className="eyebrow admin-secure-badge"><ShieldCheck aria-hidden="true" /> Secure workspace</span><h1>Pod Admin</h1></div><div className="admin-header-actions"><ThemePicker /><Link href="/" prefetch={false} aria-label="Listener app"><ArrowLeft aria-hidden="true" /> Listener app</Link><button type="button" className="mobile-admin-signout" onClick={() => void logout()} aria-label="Sign out"><LogOut /></button></div></header>
       <YoutubeVisibilitySetting />
+        <SavedYoutubeSetting />
         <section id="editor" className="admin-section" aria-labelledby="admin-editor-title">
           <div className="admin-section-title"><span className="admin-section-icon"><Plus aria-hidden="true" /></span><div><h2 id="admin-editor-title">{editing ? `Edit ${entity}` : `Add ${entity}`}</h2><p>{editing ? "Update details or replace audio." : "Choose content type, add details, and save when ready."}</p></div></div>
           <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (
