@@ -779,7 +779,7 @@
   --pod-glass-line: #18181b;
   --pod-glass-shadow: 0 12px 28px rgba(24, 24, 27, 0.08);
 }
-:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
+:root[data-theme="sketch"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist, .youtube-results article) {
   border: 1.5px solid #18181b;
   background: var(--pod-card);
   box-shadow: 0 3px 0 #18181b;
@@ -810,7 +810,7 @@
   --pod-glass-line: #3b2414;
   --pod-glass-shadow: 0 12px 28px rgba(59, 36, 20, 0.12);
 }
-:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
+:root[data-theme="retro"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist, .youtube-results article) {
   border: 1.5px solid #3b2414;
   background: var(--pod-card);
   box-shadow: 0 3px 0 #3b2414;
@@ -852,16 +852,23 @@
   border: 1px solid var(--pod-glass-line);
   box-shadow: var(--pod-glass-shadow);
 }
-:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) {
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist, .youtube-results article) {
+  --text: #1c1b18;
+  --muted: #5a5548;
+  --line: rgba(28, 27, 24, 0.14);
+  --surface-2: rgba(28, 27, 24, 0.08);
+  --pod-accent-text: #8f6300;
+  --yt-glass: rgba(28, 27, 24, 0.06);
+
   background: var(--pod-card);
   color: #1c1b18;
   border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.65);
 }
-:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(h3, strong) {
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist, .youtube-results article) :is(h2, h3, h4, strong, .youtube-card-watch) {
   color: #1c1b18;
 }
-:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist) :is(p, small, em, .episode-meta, .episode-number) {
+:root[data-theme="focus"] .app-shell :is(.catalog-card, .home-card-grid .catalog-card, .episode-row, .downloaded-playlist, .youtube-results article) :is(p, small, em, .episode-meta, .episode-number, .youtube-card-source) {
   color: #5a5548;
 }
 :root[data-theme="focus"] .app-shell :is(.episode-row .episode-play, .episode-row .episode-actions button) {
@@ -874,6 +881,19 @@
   color: #171715;
   border-color: rgba(245, 211, 84, 0.6);
   box-shadow: 0 4px 16px rgba(245, 211, 84, 0.25);
+}
+:root[data-theme="focus"] .app-shell :is(.sidebar nav button.active, .mobile-nav button.active) svg {
+  color: #171715;
+}
+:root[data-theme="focus"] .app-shell .youtube-mode-switch button {
+  color: #f6f4ee;
+  background: rgba(34, 33, 29, 0.78);
+  border: 1px solid rgba(255, 248, 224, 0.16);
+}
+:root[data-theme="focus"] .app-shell .youtube-mode-switch button[aria-pressed="true"] {
+  background: #f5d354;
+  color: #171715;
+  border-color: rgba(245, 211, 84, 0.6);
 }
 :root[data-theme="focus"] .app-shell .search-box {
   background: rgba(38, 37, 33, 0.78);
@@ -1039,5 +1059,239 @@
 
 .app-shell:has(.mini-player) .content-section {
   padding-bottom: 260px;
+}
+
+/* === YouTube-style auto-hiding PiP MiniPlayer & 2027 liquid-glass slider === */
+:root[data-theme] .app-shell .pod-audio-mini.pod-pip-mini {
+  width: 300px;
+  max-width: calc(100% - 24px - var(--pod-safe-left, 0px) - var(--pod-safe-right, 0px));
+  aspect-ratio: 16 / 9;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #1b1a17;
+  display: block;
+}
+@media (max-width: 720px), (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  :root[data-theme] .app-shell .pod-audio-mini.pod-pip-mini {
+    width: 196px;
+    aspect-ratio: 16 / 10;
+  }
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  z-index: 1;
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage::before {
+  display: none;
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage .cover-hero {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-audio-mini-stage .cover-hero img {
+  object-fit: cover;
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-playback-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 0 16px 16px;
+  background: rgba(255, 255, 255, 0.2);
+  z-index: 4;
+  opacity: 1;
+  transition: opacity 0.25s ease;
+}
+:root[data-theme] .app-shell .pod-pip-mini .pod-playback-strip > span {
+  background: var(--accent);
+}
+:root[data-theme] .app-shell .pod-pip-mini.is-overlay-open .pod-playback-strip {
+  opacity: 0;
+}
+.pod-pip-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pod-pip-mini.is-overlay-open .pod-pip-overlay,
+.pod-pip-mini:focus-within .pod-pip-overlay {
+  opacity: 1;
+  pointer-events: auto;
+}
+.pod-pip-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.48) 0%, transparent 38%, transparent 52%, rgba(0, 0, 0, 0.84) 100%);
+}
+.pod-pip-top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 0;
+}
+.pod-pip-handle {
+  width: 28px;
+  height: 3.5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+}
+:root[data-theme] .app-shell .pod-pip-btn {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(18, 18, 18, 0.58);
+  color: #f8f8f8;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+@media (min-width: 721px) {
+  :root[data-theme] .app-shell .pod-pip-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+}
+.pod-pip-footer {
+  position: relative;
+  z-index: 1;
+  padding: 0 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+:root[data-theme] .app-shell .pod-pip-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #f6f4ee;
+  text-align: left;
+  cursor: pointer;
+}
+:root[data-theme] .app-shell .pod-pip-summary > span:first-child {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+:root[data-theme] .app-shell .pod-pip-summary strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #f6f4ee;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72);
+}
+:root[data-theme] .app-shell .pod-pip-summary small {
+  display: block;
+  font-size: 10px;
+  color: rgba(246, 244, 238, 0.85);
+}
+.pod-pip-time {
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(246, 244, 238, 0.85);
+  white-space: nowrap;
+  flex: none;
+}
+:root[data-theme] .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress {
+  display: flex;
+  align-items: center;
+  min-height: 16px;
+  padding: 0;
+  margin: 0;
+}
+@media (forced-colors: none) {
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 4px;
+    min-height: 4px;
+    margin: 0;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    --pod-range-rail: rgba(255, 255, 255, 0.24);
+    --pod-range-edge: rgba(255, 255, 255, 0.72);
+    background: linear-gradient(
+      to right,
+      var(--accent) 0%,
+      var(--accent) var(--apple-slider-pct, 0%),
+      rgba(255, 255, 255, 0.24) var(--apple-slider-pct, 0%),
+      rgba(255, 255, 255, 0.24) 100%
+    );
+    transition: height 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:hover,
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:active,
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:focus-visible {
+    height: 7px;
+    min-height: 7px;
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider::-webkit-slider-runnable-track {
+    height: 100%;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    margin-top: -3px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:hover::-webkit-slider-thumb,
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:active::-webkit-slider-thumb {
+    margin-top: -2px;
+    transform: scale(1.25);
+  }
+  :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+  }
 }
 
