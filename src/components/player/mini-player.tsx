@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent } from "react";
-import { Pause, Play, X } from "lucide-react";
+import { Maximize2, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, X } from "lucide-react";
 import { usePlayer, usePlayerProgress } from "@/components/player/player-provider";
 import { CoverArt } from "@/components/public/cover-art";
 import { formatTime } from "@/lib/format";
@@ -16,40 +16,13 @@ export function MiniPlayer() {
   const duration = progress.duration || player.current?.duration || 0;
   const scrub = usePlaybackScrub(player.current ? player.current.id + ":" + player.current.audioUrl : undefined, progress.currentTime, duration, player.seek);
   const playRequested = player.playing || player.loading;
+  const lastAudibleVolume = useRef(0.5);
   const sectionRef = useRef<HTMLElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const offsetRef = useRef({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragMovedRef = useRef(false);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; minX: number; maxX: number; minY: number; maxY: number } | null>(null);
-
-  const clearHideTimer = useCallback(() => {
-    if (hideTimerRef.current) {
-      clearTimeout(hideTimerRef.current);
-      hideTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleHide = useCallback((delayMs = 2500) => {
-    clearHideTimer();
-    if (!playRequested || dragging || hovered) return;
-    hideTimerRef.current = setTimeout(() => {
-      setControlsVisible(false);
-      hideTimerRef.current = null;
-    }, delayMs);
-  }, [clearHideTimer, dragging, hovered, playRequested]);
-
-  useEffect(() => {
-    if (!playRequested || dragging || hovered || !controlsVisible) {
-      clearHideTimer();
-      return;
-    }
-    scheduleHide(2500);
-    return clearHideTimer;
-  }, [playRequested, dragging, hovered, controlsVisible, scheduleHide, clearHideTimer]);
 
   const clampToViewport = useCallback((candidate: { x: number; y: number }) => {
     const el = sectionRef.current;
@@ -90,6 +63,13 @@ export function MiniPlayer() {
     };
   }, [clampToViewport, player.current?.id]);
 
+  function toggleMute() {
+    if (player.volume > 0) {
+      lastAudibleVolume.current = player.volume;
+      player.setVolume(0);
+    } else player.setVolume(lastAudibleVolume.current);
+  }
+
   function onDragStart(event: PointerEvent<HTMLElement>) {
     const target = event.target as HTMLElement | null;
     if (target?.closest("button, input, a")) return;
@@ -117,8 +97,6 @@ export function MiniPlayer() {
     };
     event.currentTarget.setPointerCapture(event.pointerId);
     setDragging(true);
-    setControlsVisible(true);
-    clearHideTimer();
   }
   function onDragMove(event: PointerEvent<HTMLElement>) {
     const d = dragRef.current;
@@ -138,19 +116,15 @@ export function MiniPlayer() {
     }
     setDragging(false);
     setOffset((prev) => clampToViewport(prev));
-    if (!dragMovedRef.current && playRequested) {
-      setControlsVisible((v) => !v);
-    }
   }
 
   if (!player.current) return null;
   const seekPercent = duration > 0 ? Math.min(100, Math.max(0, (scrub.position / duration) * 100)) : 0;
-  const showOverlay = controlsVisible || !playRequested || dragging || hovered;
 
   return (
     <section
       ref={sectionRef}
-      className={`mini-player pod-audio-mini pod-pip-mini${dragging ? " is-dragging" : ""}${showOverlay ? " is-overlay-open" : ""}`}
+      className={`mini-player pod-audio-mini pod-mac-pip${dragging ? " is-dragging" : ""}`}
       style={offset.x || offset.y ? { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` } : undefined}
       onDragStart={(event) => event.preventDefault()}
       onPointerDown={onDragStart}
@@ -162,84 +136,61 @@ export function MiniPlayer() {
         if (target?.closest("button, input, a")) return;
         setOffset({ x: 0, y: 0 });
       }}
-      onPointerEnter={(event) => {
-        if (event.pointerType === "mouse") {
-          setHovered(true);
-          setControlsVisible(true);
-          clearHideTimer();
-        }
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") {
-          setHovered(false);
-          if (playRequested) scheduleHide(900);
-        }
-      }}
-      onFocusCapture={() => {
-        setControlsVisible(true);
-        clearHideTimer();
-      }}
       aria-label="Audio player"
     >
-      <div className="pod-audio-mini-stage" aria-hidden="true">
+      <div className="pod-mac-pip-grip" title="Drag to move (double-click to reset)" aria-hidden="true">
+        <span />
+      </div>
+
+      <div className="pod-audio-mini-stage pod-mac-pip-stage" aria-hidden="true">
         <CoverArt src={player.current.coverUrl} title={player.current.title} size="hero" decorative />
       </div>
 
-      <div className="pod-pip-overlay">
-        <div className="pod-pip-scrim" aria-hidden="true" />
-        <div className="pod-pip-top">
-          <button
-            className="pod-pip-btn primary-control"
-            onClick={() => {
-              void player.togglePlay();
-              setControlsVisible(true);
-            }}
-            aria-label={playRequested ? "Pause" : "Play"}
-          >
-            {playRequested ? <Pause size={16} /> : <Play size={16} />}
-          </button>
-          <span className="pod-pip-handle" aria-hidden="true" />
-          <button
-            className="pod-pip-btn pod-audio-mini-close"
-            onClick={player.dismiss}
-            aria-label="Close audio player"
-          >
-            <X size={16} aria-hidden="true" />
-          </button>
+      <div className="pod-mac-pip-dock">
+        <div className="player-progress pod-mac-pip-progress">
+          <span aria-hidden="true">{formatTime(scrub.position)}</span>
+          <input
+            type="range"
+            min="0"
+            {...scrub.inputProps}
+            className={`apple-slider pod-2027-slider${player.loading && !player.playbackError ? " is-loading" : ""}`}
+            style={{ ...scrub.inputProps.style, ["--apple-slider-pct" as string]: `${seekPercent}%` }}
+            aria-label="Playback position"
+          />
+          <span aria-hidden="true">{displayRemainingTime(scrub.position, duration)}</span>
         </div>
 
-        <div className="pod-pip-footer">
+        <div className="pod-mac-pip-icons">
+          <button onClick={() => player.skip(-10)} aria-label="Rewind 10 seconds">
+            <RotateCcw size={17} strokeWidth={1.65} />
+            <small aria-hidden="true">10</small>
+          </button>
+          <button className="primary-control" onClick={() => void player.togglePlay()} aria-label={playRequested ? "Pause" : "Play"}>
+            {playRequested ? <Pause size={18} strokeWidth={1.75} /> : <Play size={18} strokeWidth={1.75} />}
+          </button>
+          <button onClick={() => player.skip(10)} aria-label="Forward 10 seconds">
+            <RotateCw size={17} strokeWidth={1.65} />
+            <small aria-hidden="true">10</small>
+          </button>
+          <button onClick={toggleMute} aria-label={player.volume ? "Mute" : "Unmute"}>
+            {player.volume ? <Volume2 size={17} strokeWidth={1.65} /> : <VolumeX size={17} strokeWidth={1.65} />}
+          </button>
           <button
-            className="now-playing-summary pod-pip-summary"
+            className="now-playing-summary pod-mac-pip-expand"
             onClick={player.toggleExpanded}
             aria-label="Open Now Playing"
             aria-describedby={summaryDescriptionId}
             aria-haspopup="dialog"
           >
-            <span id={summaryDescriptionId}>
-              <strong>{player.current.title}</strong>
-              {player.playbackError ? (
-                <small role="status">Playback unavailable. Tap Play to retry.</small>
-              ) : player.loading ? (
-                <small role="status">Buffering…</small>
-              ) : player.current.description.trim() !== player.current.title.trim() ? (
-                <small>{player.current.description}</small>
-              ) : null}
-            </span>
-            <span className="pod-pip-time" aria-hidden="true">
-              {formatTime(scrub.position)} / {displayRemainingTime(scrub.position, duration)}
+            <Maximize2 size={16} strokeWidth={1.65} aria-hidden="true" />
+            <span id={summaryDescriptionId} className="sr-only">
+              {player.current.title}
+              {player.playbackError ? " Playback unavailable. Tap Play to retry." : player.loading ? " Buffering…" : player.current.description.trim() !== player.current.title.trim() ? ` ${player.current.description}` : ""}
             </span>
           </button>
-          <div className="player-progress pod-pip-progress">
-            <input
-              type="range"
-              min="0"
-              {...scrub.inputProps}
-              className={`apple-slider pod-2027-slider${player.loading && !player.playbackError ? " is-loading" : ""}`}
-              style={{ ...scrub.inputProps.style, ["--apple-slider-pct" as string]: `${seekPercent}%` }}
-              aria-label="Playback position"
-            />
-          </div>
+          <button onClick={player.dismiss} aria-label="Close audio player">
+            <X size={17} strokeWidth={1.65} aria-hidden="true" />
+          </button>
         </div>
       </div>
 
