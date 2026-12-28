@@ -43,20 +43,13 @@ export function MiniPlayer() {
   }, [clearHideTimer, dragging, hovered, playRequested]);
 
   useEffect(() => {
-    if (!playRequested) {
+    if (!playRequested || dragging || hovered || !controlsVisible) {
       clearHideTimer();
-      setControlsVisible(true);
       return;
     }
-    if (!dragging && !hovered && controlsVisible) {
-      scheduleHide(2500);
-    }
+    scheduleHide(2500);
     return clearHideTimer;
   }, [playRequested, dragging, hovered, controlsVisible, scheduleHide, clearHideTimer]);
-
-  useEffect(() => {
-    setControlsVisible(true);
-  }, [player.current?.id]);
 
   const clampToViewport = useCallback((candidate: { x: number; y: number }) => {
     const el = sectionRef.current;
