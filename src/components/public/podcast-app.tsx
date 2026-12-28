@@ -76,7 +76,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const [videoDocked,setVideoDocked]=useState(false);
   const videoController = useRef<YoutubePanelController>(null);
   const clearVideo = useCallback(() => {releaseYoutube();setActiveVideo(null);setCatalogVideo(null);setVideoDocked(false);}, []);
-  const youtube = useYoutubeAvailability(true, 20_000, clearVideo);
+  const youtube = useYoutubeAvailability(true, 0, clearVideo);
   useEffect(() => {
     if (catalogVideo && youtube.available) {
       const selected = catalog.episodes.find(episode=>episode.youtubeVideoId===catalogVideo);
