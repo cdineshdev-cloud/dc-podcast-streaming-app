@@ -1180,6 +1180,13 @@
     min-height: 38px;
   }
 }
+:root[data-theme] .app-shell .pod-pip-center.player-controls { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; }
+:root[data-theme] .app-shell .pod-pip-center.player-controls button { width: 28px; height: 28px; min-width: 28px; min-height: 28px; flex: 0 0 28px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(18, 18, 18, 0.52); color: #f6f4ee; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: grid; place-items: center; padding: 0; cursor: pointer; }
+:root[data-theme] .app-shell .pod-pip-center.player-controls button svg { width: 13px; height: 13px; }
+:root[data-theme] .app-shell .pod-pip-center.player-controls button small { display: none; }
+:root[data-theme] .app-shell .pod-pip-center.player-controls button[aria-disabled="true"] { opacity: 0.4; }
+:root[data-theme] .app-shell .pod-pip-mini .pod-pip-volume.volume-control { display: flex; align-items: center; min-height: 12px; padding: 0; margin: 0; opacity: 0.82; }
+:root[data-theme="focus"] .app-shell .youtube-results article .youtube-card-watch:hover { background: rgba(28, 27, 24, 0.06); color: #1c1b18; }
 .pod-pip-footer {
   position: relative;
   z-index: 1;
@@ -1277,8 +1284,8 @@
     margin-top: -3px;
     border-radius: 999px;
     border: 0;
-    background: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), 0 1px 4px rgba(0, 0, 0, 0.35);
   }
   :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:hover::-webkit-slider-thumb,
   :root:not([data-theme="dark"]) .app-shell .pod-audio-mini.pod-pip-mini .player-progress.pod-pip-progress input[type="range"].pod-2027-slider:active::-webkit-slider-thumb {
@@ -1290,8 +1297,8 @@
     height: 10px;
     border-radius: 999px;
     border: 0;
-    background: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 32%, transparent);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent), 0 1px 4px rgba(0, 0, 0, 0.35);
   }
 }
 
