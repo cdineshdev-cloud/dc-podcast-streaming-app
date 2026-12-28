@@ -23,7 +23,7 @@ function collection() {
 }
 
 function defaultThumbnail(id: string): string {
-  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  return `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 }
 
 function normalizeThumbnail(id: string, value?: unknown): string {
