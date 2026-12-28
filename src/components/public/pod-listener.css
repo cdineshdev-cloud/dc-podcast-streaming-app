@@ -918,7 +918,7 @@
   pointer-events: none;
   z-index: 2;
 }
-input[type="range"].apple-slider {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
@@ -936,67 +936,67 @@ input[type="range"].apple-slider {
   );
   transition: height 0.16s ease, filter 0.16s ease;
 }
-input[type="range"].apple-slider:hover,
-input[type="range"].apple-slider:active,
-input[type="range"].apple-slider:focus-visible {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible {
   height: 8px;
 }
-input[type="range"].apple-slider:focus-visible {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-input[type="range"].apple-slider::-webkit-slider-runnable-track {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-webkit-slider-runnable-track {
   height: 100%;
   border-radius: 999px;
   background: transparent;
 }
-input[type="range"].apple-slider::-webkit-slider-thumb {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: 12px;
   height: 12px;
   border-radius: 50%;
   margin-top: -3px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: var(--accent);
+  border: 2px solid var(--surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  opacity: 0;
-  transform: scale(0.75);
+  opacity: 1;
+  transform: scale(1);
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
-input[type="range"].apple-slider:hover::-webkit-slider-thumb,
-input[type="range"].apple-slider:active::-webkit-slider-thumb,
-input[type="range"].apple-slider:focus-visible::-webkit-slider-thumb {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover::-webkit-slider-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active::-webkit-slider-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible::-webkit-slider-thumb {
   opacity: 1;
   transform: scale(1);
   margin-top: -2px;
 }
-input[type="range"].apple-slider::-moz-range-track {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-moz-range-track {
   height: 100%;
   border-radius: 999px;
   background: transparent;
   border: none;
 }
-input[type="range"].apple-slider::-moz-range-thumb {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider::-moz-range-thumb {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: var(--accent);
+  border: 2px solid var(--surface);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
-  opacity: 0;
+  opacity: 1;
   transition: opacity 0.16s ease, transform 0.16s ease;
 }
-input[type="range"].apple-slider:hover::-moz-range-thumb,
-input[type="range"].apple-slider:active::-moz-range-thumb,
-input[type="range"].apple-slider:focus-visible::-moz-range-thumb {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:hover::-moz-range-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:active::-moz-range-thumb,
+:root:not([data-theme="dark"]) input[type="range"].apple-slider:focus-visible::-moz-range-thumb {
   opacity: 1;
 }
 @keyframes apple-slider-loading {
   0% { background-position: 200% 0, 0 0; }
   100% { background-position: -200% 0, 0 0; }
 }
-input[type="range"].apple-slider.is-loading {
+:root:not([data-theme="dark"]) input[type="range"].apple-slider.is-loading {
   background-image:
     linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%),
     linear-gradient(
@@ -1011,7 +1011,7 @@ input[type="range"].apple-slider.is-loading {
   animation: apple-slider-loading 1.2s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  input[type="range"].apple-slider.is-loading {
+  :root:not([data-theme="dark"]) input[type="range"].apple-slider.is-loading {
     animation: none;
   }
 }
@@ -1119,3 +1119,16 @@ input[type="range"].apple-slider.is-loading {
   width: 28px;
   height: 28px;
 }
+
+@media (forced-colors: active) {
+  :root[data-theme] input[type="range"].apple-slider {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background: transparent;
+  }
+}
+
+.app-shell:has(.mini-player:not(.pod-circle-island)) .content-section {
+  padding-bottom: 260px;
+}
+
