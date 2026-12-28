@@ -99,7 +99,7 @@ export function YoutubePanel({ onBack, onVisibilityChange, remote = false, avail
     resumeVisible.current=null;pending.current?.abort(); setActiveAllowed(false); setSelected(null); setMinimized(false); setPlayerMenu(false); setBusy(false);onPresentationChange?.(false);
   }), [onPresentationChange]);
   const supplied = availability !== undefined;
-  const ownStatus = useYoutubeAvailability(!supplied,20_000,disableVideo);
+  const ownStatus = useYoutubeAvailability(!supplied, 0, disableVideo);
   const status = availability ?? ownStatus;
   useEffect(()=>{
     if(!supplied||status.checking||(status.visible&&status.available))return;
