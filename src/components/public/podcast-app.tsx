@@ -330,11 +330,10 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   function renderDownloads() {
     const playlists = offlinePlaylists.filter(p => !(player.isOnlineOnly?.({id:"", playlistId:p.id} as Episode) ?? catalog.playlists.find(item => item.id === p.id)?.availability === "online-only")).map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).filter(track => !player.isOnlineOnly?.({id:track.id, playlistId:playlist.id} as Episode)).length })).filter(({ count }) => count > 0);
     return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div><DeviceStorageDetails downloads={player.downloads.length} />
-      {savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
+      {embedded ? (savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
         <input aria-label="Pod backup link" readOnly value={savedLink} onFocus={event => event.currentTarget.select()} style={{ width: "100%", minHeight: 44 }} />
-        {!embedded ? <button className="playlist-back" onClick={() => { void navigator.clipboard.writeText(savedLink).then(() => setRestoreNotice("Pod link copied.")).catch(() => setRestoreNotice("Select and copy the link manually.")); }}>Copy Pod backup link</button> : null}
-      </Section> : player.downloads.length ? <p role="status">Too many saved episodes for a single portable URL.</p> : null}
-      {restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
+      </Section> : player.downloads.length ? <p role="status">Too many saved episodes for a single portable URL.</p> : null) : null}
+      {embedded && restoreIds.length ? <Section title="Restore saved Pod episodes" description={`${restoreEpisodes.length} of ${restoreIds.length} episodes match the current catalog. If storage is separate, download again once online.`}>
         {restoreBusy ? <button className="playlist-back" onClick={cancelRestore}>Cancel restore</button> : <button className="playlist-back" disabled={!restoreEpisodes.length || loading} onClick={() => void restoreDownloads()}><Download /> Restore offline downloads</button>}
       </Section> : null}
       {restoreNotice ? <p role="status">{restoreNotice}</p> : null}
