@@ -353,13 +353,9 @@ html[data-pod-pip="true"] .youtube-official-frame {
   width: 100%;
   max-width: 360px;
 }
-
-.youtube-saved-panel .youtube-results article > button > img,
-.youtube-admin-saved-section .youtube-results article > button > img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  height: auto;
-  object-fit: cover;
-}
+.youtube-saved-panel .youtube-thumbnail, .youtube-admin-saved-section .youtube-thumbnail { display: block; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; }
+.youtube-saved-panel .youtube-thumbnail img, .youtube-admin-saved-section .youtube-thumbnail img { display: block; width: 100%; height: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.youtube-panel .youtube-now-playing[data-minimized="true"] .pod-mac-pip-resize { width: 22px; min-width: 22px; height: 22px; min-height: 22px; padding: 0; }
+.youtube-topics { scrollbar-width: none; -ms-overflow-style: none; }
+.youtube-topics::-webkit-scrollbar { display: none; }
 
