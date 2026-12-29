@@ -53,7 +53,7 @@ function EmptyState({ title, text }: { title: string; text: string }) {
   return <div className="empty-state"><Headphones /><h3>{title}</h3><p>{text}</p></div>;
 }
 
-export function PodcastApp({ embedded = false, initialView = "home" }: { embedded?: boolean; initialView?: "home" | "youtube" } = {}) {
+function HomeCategorySection({ group, onOpenPlaylist }: { group: { id: string; name: string; status: string; playlists: Playlist[] }; onOpenPlaylist: (playlistId: string) => void }) { return <details open className="home-category-group"><summary className="home-category-summary"><ChevronDown className="home-category-chevron" size={16} aria-hidden="true" /><span>{group.name}</span>{group.status === "draft" ? <span className="availability-badge is-draft">Unpublished</span> : null}</summary><div className="home-category-panel"><div className="catalog-grid">{group.playlists.map((playlist) => <button className="catalog-card" key={playlist.id} onClick={() => onOpenPlaylist(playlist.id)} aria-label={`Open ${playlist.title}`}><CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} decorative /><span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}<span className="catalog-card-badges"><span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span>{playlist.status !== "published" ? <span className="availability-badge is-draft">Unpublished</span> : null}</span></span></button>)}</div></div></details>; } export function PodcastApp({ embedded = false, initialView = "home" }: { embedded?: boolean; initialView?: "home" | "youtube" } = {}) {
   return <PodcastListener {...useCatalog()} embedded={embedded} initialView={initialView} />;
 }
 
@@ -360,12 +360,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
         {embedded && <p className="home-playlists-tip">Download episodes to listen offline in Pod.</p>}
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
-      {categoryGroups.length ? categoryGroups.map((group) => (<details key={group.id} open className="home-category-group"><summary className="home-category-summary"><ChevronDown className="home-category-chevron" size={16} aria-hidden="true" /><span>{group.name}</span>{group.status === "draft" ? <span className="availability-badge is-draft">Unpublished</span> : null}</summary><div className="home-category-panel"><div className="catalog-grid">{group.playlists.map((playlist) => (
-        <button className="catalog-card" key={playlist.id} onClick={() => setView({ type: "playlist", playlistId: playlist.id })} aria-label={`Open ${playlist.title}`}>
-          <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} decorative />
-          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}<span className="catalog-card-badges"><span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span>{playlist.status !== "published" ? <span className="availability-badge is-draft">Unpublished</span> : null}</span></span>
-        </button>
-      ))}</div></div></details>)) : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
+      {categoryGroups.length ? categoryGroups.map((group) => <HomeCategorySection key={group.id} group={group} onOpenPlaylist={(playlistId) => setView({ type: "playlist", playlistId })} />) : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
     </section>;
 
   function renderSearch() {
