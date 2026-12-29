@@ -746,3 +746,5 @@ input[aria-label="Playback position"] { touch-action: pan-y; }
   }
   .now-playing-body .cover-hero { max-width: min(82vw, 45svh); }
 }
+:root[data-theme="black"] { --bg:#000000;--surface:#000000;--surface-2:#0c0c0e;--surface-3:#18181c;--text:#fcfcff;--muted:#b0b0be;--line:rgba(255,255,255,.13);--accent:#ff7696;--accent-2:#ff9db1;--danger:#ff8da4;--theme-button-ink:#240b13;--theme-accent-text:#ff9db1;--theme-glow:transparent;--shadow:none;color-scheme:dark; }
+:root[data-theme="black"] body { background:#000000;background-image:none; }
