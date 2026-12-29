@@ -2,7 +2,7 @@
 
 import "./pod-listener.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CircleCheck, Download, Headphones, Home, Library, Bookmark, LogOut, Search, PlaySquare } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleCheck, Download, Headphones, Home, Library, Bookmark, LogOut, Search, PlaySquare } from "lucide-react";
 import { CatalogCard } from "@/components/public/catalog-card";
 import { CoverArt } from "@/components/public/cover-art";
 import { EpisodeRow } from "@/components/public/episode-row";
@@ -22,7 +22,7 @@ import { getOfflinePlaylists, rememberOfflinePlaylist } from "@/lib/listener-sto
 import { availableOfflineTracks, makeOfflinePlaylist, sameOfflinePlaylist, savePlaylistTracks } from "@/lib/offline-playlist";
 import { readEpisodePodLink, resolveSharedEpisode } from "@/lib/episode-pod-link";
 import { makeSavedPodLink, readSavedPodLink } from "@/lib/saved-pod-link";
-import type { Episode, OfflinePlaylist, PublicView } from "@/types/podcast";
+import type { Category, Episode, OfflinePlaylist, Playlist, Podcast, PublicView } from "@/types/podcast";
 import type { YoutubeResult } from "@/lib/youtube-link";
 
 const navItems = [
@@ -61,7 +61,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const player = usePlayer();
   const updateAvailability = player.updateAvailability;
   const canDownload = player.canDownload;
-  useEffect(() => { updateAvailability?.(catalog.playlists, catalog.episodes); }, [updateAvailability, catalog.playlists, catalog.episodes]);
+  // updateAvailability synced below activeCatalog
   type View = PublicView | { type: "youtube" } | { type: "savedYoutube" } | { type: "sharedEpisode"; episodeId: string };
   const [view, setViewState] = useState<View>({ type: initialView });
   type RootView = "home"|"search"|"library"|"downloads"|"youtube";
@@ -93,15 +93,33 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     })();
     return () => { alive = false; };
   }, []);
-  async function adminLogout() { try { await fetch("/api/auth/session", { method: "DELETE", cache: "no-store" }); } finally { setSavedMeta(prev => ({ ...prev, isAdmin: false })); } }
+  const [adminCatalog, setAdminCatalog] = useState<{ categories: Category[]; podcasts: Podcast[]; playlists: Playlist[]; episodes: Episode[] } | null>(null);
+  useEffect(() => {
+    if (!savedMeta.isAdmin) return;
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/admin/content", { cache: "no-store" });
+        if (!res.ok) return;
+        const d = (await res.json()) as { category?: Category[]; podcast?: Podcast[]; playlist?: Playlist[]; episode?: Episode[] };
+        if (active) setAdminCatalog({ categories: d.category ?? [], podcasts: d.podcast ?? [], playlists: d.playlist ?? [], episodes: d.episode ?? [] });
+      } catch {
+        // Ignore admin catalog preview fetch errors.
+      }
+    })();
+    return () => { active = false; };
+  }, [savedMeta.isAdmin]);
+  const activeCatalog = savedMeta.isAdmin && adminCatalog ? adminCatalog : catalog;
+  useEffect(() => { updateAvailability?.(activeCatalog.playlists, activeCatalog.episodes); }, [updateAvailability, activeCatalog.playlists, activeCatalog.episodes]);
+  async function adminLogout() { try { await fetch("/api/auth/session", { method: "DELETE", cache: "no-store" }); } finally { setAdminCatalog(null); setSavedMeta(prev => ({ ...prev, isAdmin: false })); } }
   useEffect(() => {
     if (catalogVideo && youtube.available) {
-      const selected = catalog.episodes.find(episode=>episode.youtubeVideoId===catalogVideo);
-      const playlist = catalog.playlists.find(item=>item.id===selected?.playlistId);
-      const queue = selected ? sortPlaylistItems(catalog.episodes.filter(item=>item.playlistId===selected.playlistId && !!item.youtubeVideoId)).map(item=>({id:item.youtubeVideoId!,title:item.title,channel:playlist?.title ?? "Pod"})) : [];
+      const selected = activeCatalog.episodes.find(episode=>episode.youtubeVideoId===catalogVideo);
+      const playlist = activeCatalog.playlists.find(item=>item.id===selected?.playlistId);
+      const queue = selected ? sortPlaylistItems(activeCatalog.episodes.filter(item=>item.playlistId===selected.playlistId && !!item.youtubeVideoId)).map(item=>({id:item.youtubeVideoId!,title:item.title,channel:playlist?.title ?? "Pod"})) : [];
       videoController.current?.open(catalogVideo,true,queue);
     }
-  }, [catalogVideo, youtube.available, catalog.episodes, catalog.playlists]);
+  }, [catalogVideo, youtube.available, activeCatalog.episodes, activeCatalog.playlists]);
   const handleVideoSelected = useCallback((video: YoutubeSelection) => {setActiveVideo(video);setCatalogVideo(null);}, []);
   const playCatalogVideo = (episode: Episode) => {
     if (episode.youtubeVideoId && youtube.available) setCatalogVideo(episode.youtubeVideoId);
@@ -211,8 +229,8 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   const savedLink = useMemo(() => makeSavedPodLink(player.downloads.map(item => item.episodeId)), [player.downloads]);
   const restoreEpisodes = useMemo(() => {
     const ids = new Set(restoreIds);
-    return catalog.episodes.filter(item => ids.has(item.id) && !item.youtubeVideoId && !!item.audioUrl && catalog.playlists.find(p => p.id === item.playlistId)?.availability !== "online-only" && (canDownload?.(item) ?? true));
-  }, [catalog.episodes, catalog.playlists, restoreIds, canDownload]);
+    return activeCatalog.episodes.filter(item => ids.has(item.id) && !item.youtubeVideoId && !!item.audioUrl && activeCatalog.playlists.find(p => p.id === item.playlistId)?.availability !== "online-only" && (canDownload?.(item) ?? true));
+  }, [activeCatalog.episodes, activeCatalog.playlists, restoreIds, canDownload]);
 
   const restoreDownloads = useCallback(async () => {
     if (restoreTask.current) return;
@@ -278,14 +296,14 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     if (task) { task.canceled = true; if (task.episodeId) player.cancelDownload(task.episodeId); }
   }, [player]);
 
-  const continueListening = useMemo(() => catalog.episodes.filter((episode) => {
+  const continueListening = useMemo(() => activeCatalog.episodes.filter((episode) => {
     const state = player.states[episode.id];
     return state && state.progress > 0 && !state.completed;
-  }).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")), [catalog.episodes, player.states]);
+  }).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")), [activeCatalog.episodes, player.states]);
 
-  const likedEpisodes = useMemo(() => catalog.episodes.filter((episode) => player.states[episode.id]?.reaction === "like"), [catalog.episodes, player.states]);
+  const likedEpisodes = useMemo(() => activeCatalog.episodes.filter((episode) => player.states[episode.id]?.reaction === "like"), [activeCatalog.episodes, player.states]);
   const downloadedEpisodes = useMemo(() => {
-    const byId = new Map(catalog.episodes.map((episode) => [episode.id, episode]));
+    const byId = new Map(activeCatalog.episodes.map((episode) => [episode.id, episode]));
     return player.downloads.map((download) => {
       const episode = byId.get(download.episodeId);
       return episode ? { ...episode, youtubeVideoId: undefined, audioUrl: download.audioUrl } : {
@@ -295,43 +313,59 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
         status: "published" as const,
       };
     });
-  }, [catalog.episodes, player.downloads]);
-  const recentlyPlayed = useMemo(() => catalog.episodes.filter((episode) => player.states[episode.id]?.lastPlayedAt).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")).slice(0, 8), [catalog.episodes, player.states]);
+  }, [activeCatalog.episodes, player.downloads]);
+  const recentlyPlayed = useMemo(() => activeCatalog.episodes.filter((episode) => player.states[episode.id]?.lastPlayedAt).sort((a, b) => (player.states[b.id]?.lastPlayedAt ?? "").localeCompare(player.states[a.id]?.lastPlayedAt ?? "")).slice(0, 8), [activeCatalog.episodes, player.states]);
 
   const openEpisodeSearch = useMemo(() => {
     const term = searchText.trim().toLowerCase();
     if (!term) return [];
-    return catalog.episodes.filter((episode) => `${episode.title} ${episode.description}`.toLowerCase().includes(term));
-  }, [catalog.episodes, searchText]);
+    return activeCatalog.episodes.filter((episode) => `${episode.title} ${episode.description}`.toLowerCase().includes(term));
+  }, [activeCatalog.episodes, searchText]);
   const podcastSearch = useMemo(() => {
     const term = searchText.trim().toLowerCase();
     if (!term) return [];
-    return catalog.podcasts.filter((podcast) => `${podcast.title} ${podcast.description}`.toLowerCase().includes(term));
-  }, [catalog.podcasts, searchText]);
+    return activeCatalog.podcasts.filter((podcast) => `${podcast.title} ${podcast.description}`.toLowerCase().includes(term));
+  }, [activeCatalog.podcasts, searchText]);
   const playlistSearch = useMemo(() => {
     const term = searchText.trim().toLowerCase();
     if (!term) return [];
-    return catalog.playlists.filter((playlist) => `${playlist.title} ${playlist.description}`.toLowerCase().includes(term));
-  }, [catalog.playlists, searchText]);
+    return activeCatalog.playlists.filter((playlist) => `${playlist.title} ${playlist.description}`.toLowerCase().includes(term));
+  }, [activeCatalog.playlists, searchText]);
 
   function episodeList(items: Episode[], emptyTitle = "Nothing here yet", emptyText = "New episodes will appear here.", sharedEpisodeId?: string) {
-    const mediaItems=items.map(episode=>({...episode,playlistTitle:catalog.playlists.find(playlist=>playlist.id===episode.playlistId)?.title, playlistAvailability:catalog.playlists.find(playlist=>playlist.id===episode.playlistId)?.availability}));
+    const mediaItems=items.map(episode=>({...episode,playlistTitle:activeCatalog.playlists.find(playlist=>playlist.id===episode.playlistId)?.title, playlistAvailability:activeCatalog.playlists.find(playlist=>playlist.id===episode.playlistId)?.availability}));
     return items.length ? <div className="episode-list">{mediaItems.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={mediaItems} shared={episode.id === sharedEpisodeId} embedded={embedded} onYoutube={playCatalogVideo} youtubeAvailable={youtube.visible && youtube.available} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
   }
 
   function renderHome() {
+    const sortedCategories = [...activeCatalog.categories].sort((a, b) => a.order - b.order);
+    const validCategoryIds = new Set(sortedCategories.map((c) => c.id));
+    const existingJapanese = sortedCategories.find((c) => c.name.trim().toLowerCase() === "japanese");
+    const defaultJapaneseId = existingJapanese ? existingJapanese.id : "__default_japanese__";
+    const groupMap = new Map<string, { id: string; name: string; status: Category["status"]; playlists: Playlist[] }>();
+    if (!existingJapanese) {
+      groupMap.set(defaultJapaneseId, { id: defaultJapaneseId, name: "Japanese", status: "published", playlists: [] });
+    }
+    for (const cat of sortedCategories) {
+      groupMap.set(cat.id, { id: cat.id, name: cat.name, status: cat.status, playlists: [] });
+    }
+    for (const playlist of activeCatalog.playlists) {
+      const targetId = playlist.categoryId && validCategoryIds.has(playlist.categoryId) ? playlist.categoryId : defaultJapaneseId;
+      groupMap.get(targetId)?.playlists.push(playlist);
+    }
+    const categoryGroups = Array.from(groupMap.values()).filter((group) => group.playlists.length > 0);
     return <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
         {embedded && <p className="home-playlists-tip">Download episodes to listen offline in Pod.</p>}
         {loading ? <p role="status">Loading playlists…</p> : error ? <p role="status">{error}</p> : null}
       </div></div>
-      {catalog.playlists.length ? <div className="card-grid home-card-grid">{catalog.playlists.map((playlist) => (
+      {categoryGroups.length ? categoryGroups.map((group) => (<details key={group.id} open className="home-category-group"><summary className="home-category-summary"><ChevronDown className="home-category-chevron" size={16} aria-hidden="true" /><span>{group.name}</span>{group.status === "draft" ? <span className="availability-badge is-draft">Unpublished</span> : null}</summary><div className="home-category-panel"><div className="catalog-grid">{group.playlists.map((playlist) => (
         <button className="catalog-card" key={playlist.id} onClick={() => setView({ type: "playlist", playlistId: playlist.id })} aria-label={`Open ${playlist.title}`}>
           <CoverArt title={playlist.title} accent={playlist.accent} src={playlist.coverUrl} decorative />
-          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}<span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span></span>
+          <span className="catalog-card-copy"><strong>{playlist.title}</strong>{playlist.playlistDate ? <em><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></em> : null}<span className="catalog-card-badges"><span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span>{playlist.status !== "published" ? <span className="availability-badge is-draft">Unpublished</span> : null}</span></span>
         </button>
-      ))}</div> : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
+      ))}</div></div></details>)) : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
     </section>;
   }
 
@@ -345,7 +379,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   }
 
   function renderDownloads() {
-    const playlists = offlinePlaylists.filter(p => !(player.isOnlineOnly?.({id:"", playlistId:p.id} as Episode) ?? catalog.playlists.find(item => item.id === p.id)?.availability === "online-only")).map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).filter(track => !player.isOnlineOnly?.({id:track.id, playlistId:playlist.id} as Episode)).length })).filter(({ count }) => count > 0);
+    const playlists = offlinePlaylists.filter(p => !(player.isOnlineOnly?.({id:"", playlistId:p.id} as Episode) ?? activeCatalog.playlists.find(item => item.id === p.id)?.availability === "online-only")).map((playlist) => ({ playlist, count: availableOfflineTracks(playlist, downloadIndex).filter(track => !player.isOnlineOnly?.({id:track.id, playlistId:playlist.id} as Episode)).length })).filter(({ count }) => count > 0);
     return <><div className="page-title"><span className="eyebrow">In-app offline listening</span><h1>Downloads</h1><p>Audio stays inside this browser or installed app.</p></div><DeviceStorageDetails downloads={player.downloads.length} />
       {embedded ? (savedLink ? <Section title="Portable saved list" description="Copy this Pod link into a Study Desktop note before backing up. Open it in standalone Pod to restore these episodes. Audio is not included in the link.">
         <input aria-label="Pod backup link" readOnly value={savedLink} onFocus={event => event.currentTarget.select()} style={{ width: "100%", minHeight: 44 }} />
@@ -365,7 +399,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
 
   function renderOfflinePlaylist(id: string) {
     const playlist = offlinePlaylists.find((item) => item.id === id);
-    const restricted = player.isOnlineOnly?.({ id: "", playlistId: id } as Episode) ?? catalog.playlists.find(item => item.id === id)?.availability === "online-only";
+    const restricted = player.isOnlineOnly?.({ id: "", playlistId: id } as Episode) ?? activeCatalog.playlists.find(item => item.id === id)?.availability === "online-only";
     const saved = playlist && !restricted ? availableOfflineTracks(playlist, downloadIndex).filter(track => !player.isOnlineOnly?.({id:track.id, playlistId:id} as Episode)) : [];
     const episodes = saved.map((track, index): Episode => ({
       ...track, playlistId: id, podcastId: "", status: "published", publishedAt: "",
@@ -380,17 +414,17 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   }
 
   function renderPodcast(podcastId: string) {
-    const podcast = catalog.podcasts.find((item) => item.id === podcastId);
+    const podcast = activeCatalog.podcasts.find((item) => item.id === podcastId);
     if (!podcast) return <EmptyState title="Podcast unavailable" text="This podcast may be unpublished." />;
-    const playlists = catalog.playlists.filter((item) => item.podcastId === podcast.id);
-    const episodes = catalog.episodes.filter((item) => item.podcastId === podcast.id);
+    const playlists = activeCatalog.playlists.filter((item) => item.podcastId === podcast.id);
+    const episodes = activeCatalog.episodes.filter((item) => item.podcastId === podcast.id);
     return <><section className="collection-hero"><CoverArt {...podcast} size="hero" /><div><span className="eyebrow">Podcast</span><h1>{podcast.title}</h1><p>{podcast.description}</p><strong>{playlists.length} playlists · {episodes.length} episodes</strong>{episodes.length ? <button onClick={() => { const first=episodes[0]; if(first?.youtubeVideoId)playCatalogVideo(first); else if(first)void player.playEpisode(first, episodes); }} disabled={!!episodes[0]?.youtubeVideoId && !youtube.available}><Headphones /> Play latest</button> : null}</div></section><Section title="Playlists"><div className="card-grid">{playlists.map((playlist) => <CatalogCard key={playlist.id} {...playlist} meta={`${playlist.episodeCount} episodes`} badge={playlistAvailabilityBadge(playlist.availability)} badgeTone={normalizeAvailability(playlist.availability)} onOpen={() => setView({ type: "playlist", playlistId: playlist.id })} />)}</div></Section><Section title="All Episodes">{episodeList(episodes, "No episodes yet", "Published episodes will appear here.")}</Section></>;
   }
 
   function renderPlaylist(playlistId: string, sharedEpisodeId?: string) {
-    const playlist = catalog.playlists.find((item) => item.id === playlistId);
+    const playlist = activeCatalog.playlists.find((item) => item.id === playlistId);
     if (!playlist) return <EmptyState title="Playlist unavailable" text="This playlist may be unpublished." />;
-    const episodes = sortPlaylistItems(catalog.episodes.filter((item) => item.playlistId === playlist.id));
+    const episodes = sortPlaylistItems(activeCatalog.episodes.filter((item) => item.playlistId === playlist.id));
     const offline = makeOfflinePlaylist(playlist, episodes);
     const saved = offlinePlaylists.find((item) => item.id === playlistId);
     const ready = offline.tracks.length > 0 && sameOfflinePlaylist(saved, offline) && availableOfflineTracks(offline, downloadIndex).length === offline.tracks.length;
@@ -399,7 +433,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     return <section className="content-section playlist-view" aria-labelledby="playlist-title">
       <button className="playlist-back" onClick={backFromDetail}><ArrowLeft aria-hidden="true" /> Playlists</button>
       <div className="section-heading"><div><h1 id="playlist-title" className="home-playlists-title">{playlist.title}</h1>{playlist.playlistDate ? <p><time dateTime={playlist.playlistDate}>{formatPlaylistDate(playlist.playlistDate)}</time></p> : null}</div></div>
-      <p className="playlist-availability-subtext"><span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span> <span>{playlistAvailabilityMessage(playlist.availability)}</span></p>
+      <p className="playlist-availability-subtext">{playlist.status !== "published" ? <><span className="availability-badge is-draft">Unpublished</span>{" "}</> : null}<span className={`availability-badge is-${normalizeAvailability(playlist.availability)}`}>{playlistAvailabilityBadge(playlist.availability)}</span> <span>{playlistAvailabilityMessage(playlist.availability)}</span></p>
       {offline.tracks.length ? <div className="playlist-download-controls">
         {ready && !activeBatch ? (
           <button className="playlist-back playlist-download is-ready" onClick={() => setView({ type: "offlinePlaylist", playlistId })}><CircleCheck aria-hidden="true" /> Downloaded · Open offline</button>
@@ -413,7 +447,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
   }
 
   function renderSharedEpisode(id: string) {
-    const target = resolveSharedEpisode(catalog, id);
+    const target = resolveSharedEpisode(activeCatalog, id);
     if (target) return renderPlaylist(target.playlist.id, target.episode.id);
     return <section className="content-section">
       <button className="playlist-back" onClick={backFromDetail}><ArrowLeft aria-hidden="true" /> Playlists</button>
