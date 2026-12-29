@@ -337,7 +337,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
     return items.length ? <div className="episode-list">{mediaItems.map((episode) => <EpisodeRow key={episode.id} episode={episode} queue={mediaItems} shared={episode.id === sharedEpisodeId} embedded={embedded} onYoutube={playCatalogVideo} youtubeAvailable={youtube.visible && youtube.available} />)}</div> : <EmptyState title={emptyTitle} text={emptyText} />;
   }
 
-  function renderHome() {
+  const categoryGroups = useMemo(() => {
     const sortedCategories = [...activeCatalog.categories].sort((a, b) => a.order - b.order);
     const validCategoryIds = new Set(sortedCategories.map((c) => c.id));
     const existingJapanese = sortedCategories.find((c) => c.name.trim().toLowerCase() === "japanese");
@@ -353,8 +353,8 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
       const targetId = playlist.categoryId && validCategoryIds.has(playlist.categoryId) ? playlist.categoryId : defaultJapaneseId;
       groupMap.get(targetId)?.playlists.push(playlist);
     }
-    const categoryGroups = Array.from(groupMap.values()).filter((group) => group.playlists.length > 0);
-    return <section className="content-section home-playlists" aria-labelledby="home-playlists">
+    return Array.from(groupMap.values()).filter((group) => group.playlists.length > 0);
+    }, [activeCatalog.categories, activeCatalog.playlists]); const homeContent = <section className="content-section home-playlists" aria-labelledby="home-playlists">
       <div className="section-heading"><div>
         <h1 id="home-playlists" className="home-playlists-title">Playlists</h1>
         {embedded && <p className="home-playlists-tip">Download episodes to listen offline in Pod.</p>}
@@ -367,7 +367,6 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
         </button>
       ))}</div></div></details>)) : !loading && !error ? <EmptyState title="No playlists yet" text="Published playlists will appear here." /> : null}
     </section>;
-  }
 
   function renderSearch() {
     const hasQuery = Boolean(searchText.trim());
@@ -457,7 +456,7 @@ export function PodcastListener({ catalog, loading, error, embedded = false, ini
 
   const visibleNav = navItems;
   const navView = view.type === "offlinePlaylist" ? "downloads" : view.type==="playlist"||view.type==="podcast"||view.type==="sharedEpisode"?rootView:view.type;
-  const content = view.type === "youtube" || view.type === "savedYoutube" ? null : view.type === "home" ? renderHome() : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : view.type === "sharedEpisode" ? renderSharedEpisode(view.episodeId) : renderPlaylist(view.playlistId);
+  const content = view.type === "youtube" || view.type === "savedYoutube" ? null : view.type === "home" ? homeContent : view.type === "search" ? renderSearch() : view.type === "library" ? renderLibrary() : view.type === "downloads" ? renderDownloads() : view.type === "offlinePlaylist" ? renderOfflinePlaylist(view.playlistId) : view.type === "podcast" ? renderPodcast(view.podcastId) : view.type === "sharedEpisode" ? renderSharedEpisode(view.episodeId) : renderPlaylist(view.playlistId);
 
   return (
     <div className={(player.current || activeVideo ? "app-shell has-player" : "app-shell")+(videoDocked?" has-video-dock":"")+(player.current && !activeVideo ? " has-audio-dock" : "")}>
