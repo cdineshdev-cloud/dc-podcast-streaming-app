@@ -164,3 +164,42 @@
 .youtube-admin-upload input[type=checkbox]{width:1.15rem;min-width:1.15rem;height:1.15rem;margin-top:.18rem}
 .youtube-admin-upload>button{justify-self:start;min-height:44px}
 .youtube-admin-upload p{margin:0}
+
+.admin-move-select {
+  min-height: 36px;
+  max-width: 210px;
+  padding: 6px 10px;
+  border: 1px solid var(--admin-line, var(--line));
+  border-radius: 10px;
+  background: var(--admin-glass-solid, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.admin-migrate-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 14px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--admin-line, var(--line)));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--admin-tile, var(--surface-2)));
+  font-size: 14px;
+}
+
+.admin-migrate-banner button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid var(--admin-line, var(--line));
+  border-radius: 10px;
+  background: var(--admin-glass-solid, var(--surface));
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}

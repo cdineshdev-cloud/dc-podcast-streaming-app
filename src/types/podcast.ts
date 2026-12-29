@@ -27,6 +27,7 @@ export interface Playlist {
   availability?: PlaylistAvailability;
   id: string;
   podcastId: string;
+  categoryId?: string;
   title: string;
   description: string;
   coverUrl?: string;
