@@ -52,6 +52,32 @@
   --pod-control-ink: #240b13;
   background: radial-gradient(ellipse at 100% 5%, #6334484d, transparent 46%), radial-gradient(ellipse at 5% 95%, #36375b55, transparent 45%), var(--bg);
 }
+:root[data-theme="black"] .app-shell {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #0c0c0e;
+  --surface-3: #18181c;
+  --text: #fcfcff;
+  --muted: #b0b0be;
+  --line: rgba(255, 255, 255, 0.13);
+  --accent: #ff7696;
+  --accent-2: #ff9db1;
+  --pod-accent-text: #ff9db1;
+  --pod-glass: #000000;
+  --pod-glass-translucent: rgba(0, 0, 0, 0.94);
+  --pod-nav-translucent: rgba(0, 0, 0, 0.94);
+  --pod-card: #000000;
+  --pod-glass-line: rgba(255, 255, 255, 0.14);
+  --pod-glass-shadow: 0 8px 24px rgba(0, 0, 0, 0.9);
+  --pod-control-ink: #240b13;
+  background: #000000;
+  background-image: none;
+}
+:root[data-theme="black"] .app-shell::before,
+:root[data-theme="black"] .app-shell::after {
+  background: none;
+  opacity: 0;
+}
 /* Preserve each optional palette: warm paper, monochrome sketch, focused
  * charcoal and dusk violet. These are tint/material changes only, not new
  * themes or a change to the user's stored selection. */

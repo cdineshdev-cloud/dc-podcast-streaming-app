@@ -8,6 +8,7 @@ const options: Record<PodTheme, { title: string; swatch: [string, string, string
   focus: { title: "Focus", swatch: ["#24231f", "#f7de62", "#fff6ca"] },
   light: { title: "Light", swatch: ["#fff", "#1ed760", "#e8efe9"] },
   dark: { title: "Dark", swatch: ["#111612", "#1ed760", "#222c24"] },
+  black: { title: "Black", swatch: ["#000000", "#1ed760", "#18181c"] },
   retro: { title: "Retro", swatch: ["#fff3d9", "#ffd35e", "#e783a8"] },
   sketch: { title: "Sketch", swatch: ["#fff", "#242424", "#d6d6d6"] },
   dusk: { title: "Dusk", swatch: ["#302e3b", "#ff947b", "#59649b"] },
@@ -28,7 +29,7 @@ export function ThemePicker({ showLabel = false, listener = false }: { showLabel
       <div className="pod-theme-options">
         {podThemes.map((value) => {
           const option = options[value];
-          const colors=listener&&value==="light"?["#f7f7fa","#be1848","#ececf2"]:listener&&value==="dark"?["#18181d","#ff7696","#30303c"]:listener&&value==="system"?["#f7f7fa","#ff7696","#18181d"]:option.swatch;
+          const colors=listener&&value==="light"?["#f7f7fa","#be1848","#ececf2"]:listener&&value==="dark"?["#18181d","#ff7696","#30303c"]:listener&&value==="black"?["#000000","#ff7696","#18181c"]:listener&&value==="system"?["#f7f7fa","#ff7696","#18181d"]:option.swatch;
           const style = { "--swatch-a": colors[0], "--swatch-b": colors[1], "--swatch-c": colors[2] } as CSSProperties;
           const active = theme === value;
           return <button key={value} type="button" aria-label={option.title} aria-pressed={active} onClick={() => setTheme(value)}>

@@ -145,6 +145,28 @@
  --bg:#18181d;--surface:#24242d;--surface-2:#30303c;--surface-3:#464656;--text:#fcfcff;--muted:#b8b8c5;--line:#ecebff25;--accent:#ff7696;--accent-2:#ff9db1;--theme-accent-text:#ff9db1;--theme-button-ink:#240b13;--admin-accent-ink:#240b13;--danger:#ff8da4;
  --admin-glass-solid:#24242d;--admin-glass:#292933e2;--admin-line:#ecebff25;--admin-tile:#30303c;--admin-shadow:0 1px 2px #0003,0 14px 42px -24px #0006
 }
+:root[data-theme="black"] :is(.admin-shell,.admin-login,.admin-email-dialog) {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #0c0c0e;
+  --surface-3: #18181c;
+  --text: #fcfcff;
+  --muted: #b0b0be;
+  --line: rgba(255, 255, 255, 0.13);
+  --accent: #ff7696;
+  --accent-2: #ff9db1;
+  --theme-accent-text: #ff9db1;
+  --theme-button-ink: #240b13;
+  --admin-accent-ink: #240b13;
+  --danger: #ff8da4;
+  --admin-glass-solid: #000000;
+  --admin-glass: #000000;
+  --admin-line: rgba(255, 255, 255, 0.13);
+  --admin-tile: #0c0c0e;
+  --admin-shadow: none;
+  background: #000000;
+  background-image: none;
+}
 :root[data-theme="light"] :is(.admin-shell,.admin-login){background:radial-gradient(ellipse at 90% 0%,#f4dce64d,transparent 48%),radial-gradient(ellipse at 5% 80%,#dce3fa55,transparent 36%),var(--bg)}
 :root[data-theme="dark"] :is(.admin-shell,.admin-login){background:radial-gradient(ellipse at 90% 0%,#6334484d,transparent 48%),radial-gradient(ellipse at 5% 80%,#36375b55,transparent 36%),var(--bg)}
 :root:is([data-theme="light"],[data-theme="dark"]) .admin-login :is(.eyebrow,.security-note>svg){color:var(--theme-accent-text)}
