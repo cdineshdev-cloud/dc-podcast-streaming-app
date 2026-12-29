@@ -17,14 +17,18 @@ import { assertYoutubeFile, prepareYoutubeVideo } from "@/lib/youtube-audio-vide
 import { youtubeWatchUrl } from "@/lib/youtube-link";
 import type { Category, Episode, Playlist, Podcast, PublicationStatus } from "@/types/podcast";
 
-type Entity = "playlist" | "episode";
+type Entity = "category" | "playlist" | "episode";
 type AudioProvider = "b2" | "cloudinary";
 type MediaProvider = AudioProvider | "youtube";
 interface PreparedYoutube {source:File; title:string; description:string; video?:File; session?:YoutubeUploadSession; id?:string; duration?:number;}
-type EntityItem = Playlist | Episode;
+type EntityItem = Category | Playlist | Episode;
 type Feedback = { text: string; error?: boolean };
 interface AdminData { category: Category[]; podcast: Podcast[]; playlist: Playlist[]; episode: Episode[] }
 const emptyData: AdminData = { category: [], podcast: [], playlist: [], episode: [] };
+
+function itemLabel(item: EntityItem): string {
+  return "name" in item ? item.name : item.title;
+}
 
 async function mediaUpload(file: File, kind: "audio" | "image", progress: (value: number) => void, audioProvider?: AudioProvider): Promise<Record<string, unknown>> {
   const signature = await requestUploadJson("/api/admin/upload-signature", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind, filename: file.name, ...(kind === "audio" ? { size: file.size, provider: audioProvider ?? "b2" } : {}) }) }, "signature");
@@ -179,6 +183,26 @@ export function AdminDashboard({ email }: { email: string }) {
     setBusy(true); setFeedback(null); setUploadProgress(0);
     try {
       const form = new FormData(formElement);
+      if (entity === "category") {
+        const name = String(form.get("name") || "").trim();
+        if (!name) throw new Error("Enter a category name.");
+        const rawOrder = String(form.get("order") || "").trim();
+        const parsedOrder = rawOrder === "" ? (editing?.order ?? Math.max(0, ...data.category.map((c) => c.order)) + 1) : Number(rawOrder);
+        if (!Number.isFinite(parsedOrder)) throw new Error("Enter a valid order number.");
+        const categoryPayload: Record<string, unknown> = {
+          name,
+          description: String(form.get("description") || "").trim() || name,
+          order: parsedOrder,
+          status: (form.get("status") || "draft") as PublicationStatus,
+        };
+        setUploadPhase("save");
+        await saveContent({ action: (editing ? "update" : "create") as "create" | "update", entity: "category", id: editing?.id, data: categoryPayload });
+        const success = editing ? "Changes saved." : "Content created.";
+        setEditing(null); formElement.reset(); setUploadPhase(null); resetYoutubeDraft(); setMediaProvider("b2");
+        setFeedback({ text: success });
+        setFeedback({ text: success + await refreshAfterCommit() });
+        return;
+      }
       const title = String(form.get("title") || "").trim();
       if (!title) throw new Error("Enter a title.");
       const selectedPlaylist = data.playlist.find((playlist) => playlist.id === String(form.get("playlistId") || ""));
@@ -208,7 +232,7 @@ export function AdminDashboard({ email }: { email: string }) {
         if (!audioType(audio.name)) throw new Error("Backblaze B2 supports MP3, M4A, AAC, OGG, OPUS, WAV, FLAC and WEBM audio files. Choose a supported file or select Cloudinary.");
         if (audio.size > relayMaxAudioBytes) throw new Error("Backblaze B2 accepts audio files up to 24 MB. Choose a smaller file or select Cloudinary.");
       }
-      let coverUrl = editing?.coverUrl || "";
+      let coverUrl = editing && "coverUrl" in editing ? editing.coverUrl || "" : "";
       const cover = form.get("coverFile");
       if (cover instanceof File && cover.size) {
         setUploadPhase("cover");
@@ -217,7 +241,7 @@ export function AdminDashboard({ email }: { email: string }) {
       let payload: Record<string, unknown>;
       if (entity === "playlist") {
         const previous = editing as Playlist | null;
-        payload = { ...common, availability: String(form.get("availability") || "online-offline"), playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
+        payload = { ...common, categoryId: String(form.get("categoryId") || "").trim(), availability: String(form.get("availability") || "online-offline"), playlistDate: String(form.get("playlistDate") || ""), podcastId: previous?.podcastId ?? data.podcast[0]?.id ?? "podcast-library", coverUrl, episodeCount: previous?.episodeCount ?? 0, ...(previous?.accent ? { accent: previous.accent } : {}) };
       } else {
         let audioUrl = priorEpisode?.audioUrl || "";
         let youtubeId = priorEpisode?.youtubeVideoId;
@@ -311,6 +335,84 @@ export function AdminDashboard({ email }: { email: string }) {
     finally { inFlight.current = false; setBusy(false); }
   }
 
+  async function movePlaylistCategory(item: Playlist, categoryId: string) {
+    if (inFlight.current || refreshRequired) return;
+    inFlight.current = true; setBusy(true); setLibraryFeedback(null);
+    try {
+      const payload: Record<string, unknown> = {
+        podcastId: item.podcastId,
+        categoryId,
+        title: item.title,
+        description: item.description,
+        coverUrl: item.coverUrl,
+        playlistDate: item.playlistDate,
+        availability: item.availability,
+        order: item.order,
+        status: item.status,
+        episodeCount: item.episodeCount,
+        ...(item.accent ? { accent: item.accent } : {}),
+      };
+      await saveContent({ action: "update", entity: "playlist", id: item.id, data: payload });
+      const targetName = data.category.find((c) => c.id === categoryId)?.name ?? "Uncategorized (Japanese default)";
+      setLibraryFeedback({ text: `Moved "${item.title}" to ${targetName}.` + await refreshAfterCommit() });
+    } catch (error) {
+      reportMutationFailure(error);
+      setLibraryFeedback({ text: error instanceof Error ? error.message : "Could not update category.", error: true });
+    } finally {
+      inFlight.current = false; setBusy(false);
+    }
+  }
+
+  async function assignUncategorizedToJapanese() {
+    if (inFlight.current || refreshRequired) return;
+    const missing = data.playlist.filter((p) => !p.categoryId || !data.category.some((c) => c.id === p.categoryId));
+    if (!missing.length) return;
+    inFlight.current = true; setBusy(true); setLibraryFeedback(null);
+    try {
+      let japanese = data.category.find((c) => c.name.trim().toLowerCase() === "japanese");
+      if (!japanese) {
+        const nextOrder = Math.max(0, ...data.category.map((c) => c.order)) + 1;
+        await saveContent({
+          action: "create",
+          entity: "category",
+          data: { name: "Japanese", description: "Japanese podcasts and playlists", order: nextOrder, status: "published" },
+        });
+        const latest = await readAdminCatalog() as unknown as AdminData;
+        setData(latest);
+        japanese = latest.category.find((c) => c.name.trim().toLowerCase() === "japanese");
+        if (!japanese) throw new Error('Could not find the newly created "Japanese" category.');
+      }
+      for (const playlist of missing) {
+        await saveContent({
+          action: "update",
+          entity: "playlist",
+          id: playlist.id,
+          data: {
+            podcastId: playlist.podcastId,
+            categoryId: japanese.id,
+            title: playlist.title,
+            description: playlist.description,
+            coverUrl: playlist.coverUrl,
+            playlistDate: playlist.playlistDate,
+            availability: playlist.availability,
+            order: playlist.order,
+            status: playlist.status,
+            episodeCount: playlist.episodeCount,
+            ...(playlist.accent ? { accent: playlist.accent } : {}),
+          },
+        });
+      }
+      setLibraryFeedback({
+        text: `Assigned ${missing.length} playlist${missing.length === 1 ? "" : "s"} to "Japanese".` + await refreshAfterCommit(),
+      });
+    } catch (error) {
+      reportMutationFailure(error);
+      setLibraryFeedback({ text: error instanceof Error ? error.message : "Could not assign playlists.", error: true });
+    } finally {
+      inFlight.current = false; setBusy(false);
+    }
+  }
+
   async function logout() { await fetch("/api/auth/session", { method: "DELETE" }); window.location.reload(); }
 
   async function reorder(id: string, direction: "up" | "down") {
@@ -327,8 +429,14 @@ export function AdminDashboard({ email }: { email: string }) {
     }
   }
 
+  const japaneseCategory = data.category.find((c) => c.name.trim().toLowerCase() === "japanese");
+  const uncategorizedPlaylists = data.playlist.filter((p) => !p.categoryId || !data.category.some((c) => c.id === p.categoryId));
   const activePlaylistId = data.playlist.some((item) => item.id === listPlaylistId) ? listPlaylistId : data.playlist[0]?.id ?? "";
-  const items = entity === "playlist" ? data.playlist : sortPlaylistItems(data.episode.filter((item) => item.playlistId === activePlaylistId));
+  const items: EntityItem[] = entity === "category"
+    ? [...data.category].sort((a, b) => a.order - b.order)
+    : entity === "playlist"
+      ? data.playlist
+      : sortPlaylistItems(data.episode.filter((item) => item.playlistId === activePlaylistId));
   return (
     <div className="admin-shell">
       {/* Full document navigation is intentional so leaving /admin drops admin's strict CSP and loads the listener CSP */}
@@ -340,13 +448,19 @@ export function AdminDashboard({ email }: { email: string }) {
         <SavedYoutubeSetting />
         <section id="editor" className="admin-section" aria-labelledby="admin-editor-title">
           <div className="admin-section-title"><span className="admin-section-icon"><Plus aria-hidden="true" /></span><div><h2 id="admin-editor-title">{editing ? `Edit ${entity}` : `Add ${entity}`}</h2><p>{editing ? "Update details or replace audio." : "Choose content type, add details, and save when ready."}</p></div></div>
-          <div className="entity-tabs">{(["playlist", "episode"] as const).map((value) => (
-            <button type="button" key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value === "playlist" ? "Playlists" : "Episodes"}</button>
+          <div className="entity-tabs">{(["category", "playlist", "episode"] as const).map((value) => (
+            <button type="button" key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value === "category" ? "Categories" : value === "playlist" ? "Playlists" : "Episodes"}</button>
           ))}</div>
           <form onSubmit={(event) => void submit(event)} key={`${entity}-${editing?.id ?? "new"}`}>
           <fieldset className="admin-form" disabled={busy || reordering}>
+          {entity === "category" ? <>
+          <label className="wide">Name<input ref={titleInput} name="name" defaultValue={(editing as Category | null)?.name ?? ""} maxLength={100} required /></label>
+          <label className="wide">Description<textarea name="description" defaultValue={(editing as Category | null)?.description ?? ""} maxLength={500} /></label>
+          <label>Status<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
+          <label>Order<input name="order" type="number" step="1" defaultValue={(editing as Category | null)?.order ?? Math.max(0, ...data.category.map((c) => c.order)) + 1} /></label>
+          </> : <>
           {entity === "episode" ? <label className="wide">Playlist<select name="playlistId" defaultValue={(editing as Episode | null)?.playlistId ?? (entity === "episode" ? activePlaylistId : "")} required><option value="" disabled>Select a playlist</option>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
-          <label className="wide">Title<input ref={titleInput} name="title" defaultValue={editing?.title ?? ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
+          <label className="wide">Title<input ref={titleInput} name="title" defaultValue={editing && "title" in editing ? editing.title : ""} maxLength={entity === "playlist" ? 140 : 180} required /></label>
           {entity === "episode" ? <label className="wide"><span><FileAudio aria-hidden="true" /> {mediaProvider==="youtube" ? (editing?"Replace audio or video (optional)":"Audio or video file") : editing ? "Replace audio file (optional)" : "Audio file"}</span><input name="audioFile" type="file" accept={mediaProvider==="youtube"?"audio/*,video/*":"audio/*"} aria-describedby="audio-storage-hint" required={!editing} /></label> : null}
           {entity === "episode" ? <label>Audio storage<select name="audioProvider" aria-describedby="audio-storage-hint" value={mediaProvider} onChange={event=>{if(hasYoutubeSession||pendingYoutubeId){setFeedback({error:true,text:"Finish saving or discard the current YouTube upload draft before changing storage."});return;}setMediaProvider(event.target.value as MediaProvider);}}><option value="b2">Backblaze B2 (recommended)</option><option value="cloudinary">Cloudinary</option><option value="youtube">YouTube (Unlisted video)</option></select></label> : null}
           {entity === "episode" ? <p id="audio-storage-hint" className="admin-field-hint wide">{mediaProvider==="youtube"?"Audio is converted on this device into a video; a supplied cover or Pod’s default artwork is used. Keep this page open. Anyone with the Unlisted link can watch.": "Choose storage for this upload. B2 accepts up to 24 MB. Cover images use Cloudinary."}</p> : null}
@@ -358,10 +472,12 @@ export function AdminDashboard({ email }: { email: string }) {
             {pendingYoutubeId&&<p role="status">Uploaded: <a href={youtubeWatchUrl(pendingYoutubeId)!} target="_blank" rel="noopener">Open video</a>. Retry Save if processing is not finished.</p>}
             {(pendingYoutubeId||hasYoutubeSession)&&<button type="button" onClick={abandonYoutubeDraft}>Discard upload draft</button>}
           </div>}
+          {entity === "playlist" ? <label>Category<select name="categoryId" defaultValue={(editing as Playlist | null)?.categoryId ?? japaneseCategory?.id ?? ""}><option value="">Uncategorized (Japanese default)</option>{data.category.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label> : null}
           {entity === "playlist" ? <label>Availability<select name="availability" defaultValue={(editing as Playlist | null)?.availability ?? "online-offline"}><option value="online-offline">Online &amp; Offline</option><option value="online-only">Online Only</option><option value="offline-only">Offline Only</option></select></label> : null}
           {entity === "playlist" ? <label>Playlist date<input name="playlistDate" type="date" defaultValue={(editing as Playlist | null)?.playlistDate || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })} /></label> : null}
           <label>Visibility<select name="status" defaultValue={editing?.status ?? "draft"}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <details className="wide"><summary>Optional details</summary><label>Description<textarea name="description" defaultValue={editing?.description} maxLength={500} /></label><label>Cover image<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/avif" /></label></details>
+          </>}
           <div className="form-actions wide"><button className="admin-primary" disabled={busy || youtubeConnecting || reordering || refreshRequired || (entity === "episode" && !data.playlist.length)}>{busy && uploadPhase ? <Loader2 className="spin" aria-hidden="true" /> : <Save aria-hidden="true" />} {busy && uploadPhase ? "Saving…" : editing ? "Save changes" : `Create ${entity}`}</button>{editing ? <button type="button" onClick={() => { setEditing(null); setFeedback(null); setMediaProvider("b2"); abandonYoutubeDraft(); }}>Cancel</button> : null}</div>
           </fieldset>
           {entity === "episode" && catalogState === "ready" && !data.playlist.length ? <p className="admin-field-hint">Create a playlist before adding audio.</p> : null}
@@ -371,20 +487,26 @@ export function AdminDashboard({ email }: { email: string }) {
           {(uploadPhase==="youtube"||uploadPhase==="encode")&&<button type="button" onClick={()=>youtubeAbort.current?.abort()}>Cancel upload</button>}
           {feedback ? <p className="form-message" role={feedback.error ? "alert" : "status"}>{feedback.text}</p> : null}
         </form></section>
-        <section id="library" className="admin-section" aria-labelledby="admin-library-title"><div className="admin-section-title"><span className="admin-section-icon"><FolderTree aria-hidden="true" /></span><div><h2 id="admin-library-title">Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}{catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
+        <section id="library" className="admin-section" aria-labelledby="admin-library-title"><div className="admin-section-title"><span className="admin-section-icon"><FolderTree aria-hidden="true" /></span><div><h2 id="admin-library-title">Content library</h2><p>Edit, publish, unpublish or safely delete content.</p></div></div><div className="entity-tabs">{(["category","playlist","episode"] as Entity[]).map((value) => <button key={value} className={entity === value ? "active" : ""} aria-pressed={entity === value} disabled={busy || reordering} onClick={() => selectEntity(value)}>{value === "category" ? "Categories" : value === "playlist" ? "Playlists" : "Episodes"} ({data[value].length})</button>)}</div>{entity === "episode" && data.playlist.length ? <label className="admin-list-filter">Playlist <select value={activePlaylistId} disabled={busy || reordering} onChange={(e) => { setListPlaylistId(e.target.value); setLibraryFeedback(null); }}>{data.playlist.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label> : null}
+        {(entity === "category" || entity === "playlist") && catalogState === "ready" && uncategorizedPlaylists.length > 0 ? <div className="admin-migrate-banner"><span>{uncategorizedPlaylists.length} playlist{uncategorizedPlaylists.length === 1 ? " is" : "s are"} currently uncategorized.</span><button type="button" disabled={busy || reordering || refreshRequired} onClick={() => void assignUncategorizedToJapanese()}>{`Assign ${uncategorizedPlaylists.length} uncategorized playlist${uncategorizedPlaylists.length === 1 ? "" : "s"} to "Japanese"`}</button></div> : null}
+        {catalogState === "loading" ? <p className="admin-field-hint" role="status">Loading content…</p> : null}
         {catalogState === "error" ? <div className="admin-load-error"><p role={refreshRequired && (feedback?.error || libraryFeedback?.error) ? "status" : "alert"}>{catalogError}</p><button type="button" disabled={busy || reordering} onClick={() => { setCatalogState("loading"); void load(); }}>{refreshRequired ? "Refresh library" : "Retry"}</button></div> : null}
-        {catalogState === "ready" && !items.length ? <p className="admin-field-hint">{entity === "episode" ? "No episodes in this playlist yet." : "No playlists yet."}</p> : null}
+        {catalogState === "ready" && !items.length ? <p className="admin-field-hint">{entity === "category" ? "No categories yet." : entity === "episode" ? "No episodes in this playlist yet." : "No playlists yet."}</p> : null}
         {libraryFeedback ? <p className="form-message" role={libraryFeedback.error ? "alert" : "status"}>{libraryFeedback.text}</p> : null}
-        <div className="admin-list">{items.map((item, index) => <article key={item.id}><div><strong>{item.title}</strong><span>{item.description}</span>{"youtubeVideoId" in item&&item.youtubeVideoId?<a href={youtubeWatchUrl(item.youtubeVideoId)!} target="_blank" rel="noopener">YouTube video link</a>:null}{entity === "episode" ? <div className="episode-order-actions">
-          <button type="button" aria-label={`Move ${item.title} up`} disabled={busy || reordering || refreshRequired || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
-          <button type="button" aria-label={`Move ${item.title} down`} disabled={busy || reordering || refreshRequired || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
-        </div> : null}</div><em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering || refreshRequired} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); abandonYoutubeDraft(); setMediaProvider(entity==="episode"&&"youtubeVideoId" in item && item.youtubeVideoId?"youtube":entity==="episode"&&"b2AudioKey" in item&&item.b2AudioKey?"b2":"cloudinary"); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${item.title}`}><Edit3 /></button><button type="button" disabled={busy || reordering || refreshRequired} className="danger" onClick={(event) => requestDelete(item, event.currentTarget)} aria-label={`Delete ${item.title}`}><Trash2 /></button></article>)}</div></section>
+        <div className="admin-list">{items.map((item, index) => {
+          const label = itemLabel(item);
+          const assignedPlaylistCount = entity === "category" ? data.playlist.filter((playlist) => playlist.categoryId === item.id).length : 0;
+          return <article key={item.id}><div><strong>{label}</strong><span>{item.description}</span>{entity === "category" ? <span>{assignedPlaylistCount} playlist{assignedPlaylistCount === 1 ? "" : "s"}</span> : null}{"youtubeVideoId" in item&&item.youtubeVideoId?<a href={youtubeWatchUrl(item.youtubeVideoId)!} target="_blank" rel="noopener">YouTube video link</a>:null}{entity === "episode" ? <div className="episode-order-actions">
+          <button type="button" aria-label={`Move ${label} up`} disabled={busy || reordering || refreshRequired || index === 0} onClick={() => void reorder(item.id, "up")}><ArrowUp /></button>
+          <button type="button" aria-label={`Move ${label} down`} disabled={busy || reordering || refreshRequired || index === items.length - 1} onClick={() => void reorder(item.id, "down")}><ArrowDown /></button>
+        </div> : null}</div>{entity === "playlist" ? <select className="admin-move-select" aria-label={`Category for ${(item as Playlist).title}`} value={(item as Playlist).categoryId ?? ""} disabled={busy || reordering || refreshRequired} onChange={(event) => void movePlaylistCategory(item as Playlist, event.target.value)}><option value="">Uncategorized (Japanese default)</option>{data.category.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select> : null}<em className={item.status}>{item.status}</em><button type="button" disabled={busy || reordering || refreshRequired} onClick={() => void toggleStatus(item)}>{item.status === "published" ? "Unpublish" : "Publish"}</button><button type="button" disabled={busy || reordering} onClick={() => { setEditing(item); setFeedback(null); abandonYoutubeDraft(); setMediaProvider(entity==="episode"&&"youtubeVideoId" in item && item.youtubeVideoId?"youtube":entity==="episode"&&"b2AudioKey" in item&&item.b2AudioKey?"b2":"cloudinary"); document.getElementById("editor")?.scrollIntoView(); }} aria-label={`Edit ${label}`}><Edit3 /></button><button type="button" disabled={busy || reordering || refreshRequired} className="danger" onClick={(event) => requestDelete(item, event.currentTarget)} aria-label={`Delete ${label}`}><Trash2 /></button></article>;
+        })}</div></section>
       </main>
       <dialog ref={deleteDialog} className="admin-delete-dialog" aria-labelledby="admin-delete-title" aria-describedby="admin-delete-description" onClose={dismissDelete}>
         {deleting ? <>
           <span className="admin-delete-icon"><Trash2 aria-hidden="true" /></span>
           <h2 id="admin-delete-title">Delete {deleting.entity}?</h2>
-          <p id="admin-delete-description"><strong>{deleting.item.title}</strong> will be deleted. This cannot be undone. {"youtubeVideoId" in deleting.item && deleting.item.youtubeVideoId ? "Only the Pod entry is removed; the original video remains in YouTube Studio." : ""}</p>
+          <p id="admin-delete-description"><strong>{itemLabel(deleting.item)}</strong> will be deleted. This cannot be undone. {"youtubeVideoId" in deleting.item && deleting.item.youtubeVideoId ? "Only the Pod entry is removed; the original video remains in YouTube Studio." : ""}</p>
           <div className="admin-delete-actions">
             <button type="button" ref={deleteCancel} onClick={() => deleteDialog.current?.close()}>Cancel</button>
             <button type="button" className="admin-delete-primary" onClick={() => void remove()}>Delete</button>
@@ -394,5 +516,3 @@ export function AdminDashboard({ email }: { email: string }) {
     </div>
   );
 }
-
-
