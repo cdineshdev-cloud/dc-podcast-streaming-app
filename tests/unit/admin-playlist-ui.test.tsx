@@ -24,7 +24,7 @@ it("keeps dates on playlists and lets the admin move an episode within its playl
   vi.stubGlobal("fetch", mockFetch);
   render(createElement(AdminDashboard, { email: "test@example.invalid" }));
   expect(screen.getByLabelText("Playlist date")).toBeVisible();
-  expect(screen.queryByText(/^category$/i)).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Category")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Episodes" }));
   expect(screen.getByLabelText("Audio storage")).toHaveValue("b2");
   expect(screen.getByRole("option", { name: "Backblaze B2 (recommended)" })).toBeInTheDocument();
