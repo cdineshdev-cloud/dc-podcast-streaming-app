@@ -11,7 +11,7 @@ test("dedicated embed worker survives a new offline document without caching pri
   const server = createServer((req,res) => {
     if (req.url === doc+"-sw.js") { res.writeHead(200,{"Content-Type":"application/javascript","Cache-Control":"no-store"}); return res.end(worker); }
     if (req.url === script) { res.writeHead(200,{"Content-Type":"application/javascript"}); return res.end("window.loadedEmbed=true;"); }
-    if (req.url === doc && !deny) { res.writeHead(200,{"Content-Type":"text/html","Content-Security-Policy":"frame-ancestors https://project-8bwkj.vercel.app; default-src 'self'; script-src 'self'","Cache-Control":"no-store"}); return res.end(shell); }
+    if (req.url === doc && !deny) { res.writeHead(200,{"Content-Type":"text/html","Content-Security-Policy":"frame-ancestors https://study-desktop-dc.vercel.app; default-src 'self'; script-src 'self'","Cache-Control":"no-store"}); return res.end(shell); }
     res.writeHead(403,{"Content-Type":"text/html","X-Frame-Options":"DENY","Cache-Control":"no-store"}); res.end("<h1>Denied</h1>");
   });
   server.listen(0,"127.0.0.1"); await once(server,"listening");
