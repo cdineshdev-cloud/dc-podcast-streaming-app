@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-const path="/embed/study-desktop", parent="https://project-8bwkj.vercel.app";
+const path="/embed/study-desktop", parent="https://study-desktop-dc.vercel.app";
 
 test("only canonical listener GET/HEAD can be framed; private and non-document variants remain denied",async({request})=>{
   for(const method of ["GET","HEAD"]){

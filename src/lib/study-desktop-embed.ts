@@ -1,6 +1,6 @@
 /** Fixed integration boundary. Never derive a trusted origin or player
  * command from URLs, query parameters, referrers or message payloads. */
-export const STUDY_DESKTOP_ORIGIN = "https://project-8bwkj.vercel.app";
+export const STUDY_DESKTOP_ORIGIN = "https://study-desktop-dc.vercel.app";
 export const STUDY_DESKTOP_EMBED_PATH = "/embed/study-desktop";
 export const STUDY_DESKTOP_MAX_SECONDS = 30 * 24 * 60 * 60;
 export const STUDY_DESKTOP_MAX_TITLE = 160;

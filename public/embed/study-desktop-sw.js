@@ -2,7 +2,7 @@
 // catalog, media, user credentials or arbitrary embed variants.
 const PATH = "/embed/study-desktop";
 const CACHE = "dc-podcast-embed-shell-v1";
-const PARENT = "https://project-8bwkj.vercel.app";
+const PARENT = "https://study-desktop-dc.vercel.app";
 const TIMEOUT = 3500;
 const STATIC = "/_next/static/";
 const staticUrl = (url) => url.origin === self.location.origin && url.pathname.startsWith(STATIC);
